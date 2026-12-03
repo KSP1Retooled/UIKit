@@ -34,6 +34,72 @@ namespace UIKit.Editor
         public override string ToString() => $"{Name} ({Width}x{Height})";
     }
 
+    /// <summary>The settings that tell KSP's copies of a sprite apart.</summary>
+    internal struct SpriteSettings
+    {
+        const float Tolerance = 0.001f;
+
+        public readonly float Left;
+        public readonly float Bottom;
+        public readonly float Right;
+        public readonly float Top;
+        public readonly float PivotX;
+        public readonly float PivotY;
+        public readonly float PixelsPerUnit;
+
+        public SpriteSettings(
+            float left,
+            float bottom,
+            float right,
+            float top,
+            float pivotX,
+            float pivotY,
+            float pixelsPerUnit
+        )
+        {
+            Left = left;
+            Bottom = bottom;
+            Right = right;
+            Top = top;
+            PivotX = pivotX;
+            PivotY = pivotY;
+            PixelsPerUnit = pixelsPerUnit;
+        }
+
+        public static SpriteSettings Read(AssetTypeValueField sprite)
+        {
+            var border = sprite["m_Border"];
+            var pivot = sprite["m_Pivot"];
+            return new SpriteSettings(
+                border["x"].AsFloat,
+                border["y"].AsFloat,
+                border["z"].AsFloat,
+                border["w"].AsFloat,
+                pivot["x"].AsFloat,
+                pivot["y"].AsFloat,
+                sprite["m_PixelsToUnits"].AsFloat
+            );
+        }
+
+        public bool Matches(SpriteSettings other) =>
+            Near(Left, other.Left)
+            && Near(Bottom, other.Bottom)
+            && Near(Right, other.Right)
+            && Near(Top, other.Top)
+            && Near(PivotX, other.PivotX)
+            && Near(PivotY, other.PivotY)
+            && Near(PixelsPerUnit, other.PixelsPerUnit);
+
+        static bool Near(float a, float b) => Math.Abs(a - b) <= Tolerance;
+    }
+
+    /// <summary>A stand-in sprite to find in KSP's data.</summary>
+    internal struct SpriteQuery
+    {
+        public SpriteKey Key;
+        public SpriteSettings Settings;
+    }
+
     /// <summary>A texture read from KSP's player data.</summary>
     internal sealed class KspTexture
     {
@@ -82,7 +148,10 @@ namespace UIKit.Editor
             return null;
         }
 
-        /// <summary>Reads the texture of each KSP sprite in <paramref name="sprites"/>.</summary>
+        /// <summary>
+        /// Reads the texture of the KSP sprite that each of <paramref name="sprites"/> stands
+        /// in for. The result has null where KSP has no such sprite.
+        /// </summary>
         /// <param name="layoutBundle">
         /// A bundle that this editor built with a sprite in it. KSP's data has no type trees,
         /// so it is read with the Sprite and Texture2D type trees from this bundle.
@@ -90,10 +159,10 @@ namespace UIKit.Editor
         /// </param>
         /// <param name="dataFolder">KSP's data folder.</param>
         /// <param name="sprites">The sprites to find.</param>
-        public static Dictionary<SpriteKey, KspTexture> ReadTextures(
+        public static KspTexture[] ReadTextures(
             string layoutBundle,
             string dataFolder,
-            HashSet<SpriteKey> sprites
+            IReadOnlyList<SpriteQuery> sprites
         )
         {
             var manager = new AssetsManager();
@@ -107,11 +176,11 @@ namespace UIKit.Editor
             }
         }
 
-        static Dictionary<SpriteKey, KspTexture> Read(
+        static KspTexture[] Read(
             AssetsManager manager,
             string layoutBundle,
             string dataFolder,
-            HashSet<SpriteKey> sprites
+            IReadOnlyList<SpriteQuery> sprites
         )
         {
             var bundle = manager.LoadBundleFile(layoutBundle, true);
@@ -123,14 +192,15 @@ namespace UIKit.Editor
                 false
             );
 
+            var keys = new HashSet<SpriteKey>();
             var names = new HashSet<string>();
             foreach (var sprite in sprites)
-                names.Add(sprite.Name);
+            {
+                keys.Add(sprite.Key);
+                names.Add(sprite.Key.Name);
+            }
 
-            // KSP has some sprites more than once with the same name and size. The UIKit
-            // mod uses the one with the lowest path ID, so the editor does too.
-            var spritePathIds = new Dictionary<SpriteKey, long>();
-            var texturePathIds = new Dictionary<SpriteKey, long>();
+            var candidates = new Dictionary<SpriteKey, List<KspSprite>>();
             foreach (var info in ksp.file.GetAssetsOfType(AssetClassID.Sprite))
             {
                 // Reading only the name first skips the mesh data of the thousands of
@@ -149,32 +219,74 @@ namespace UIKit.Editor
                     (int)rect["width"].AsFloat,
                     (int)rect["height"].AsFloat
                 );
-                if (!sprites.Contains(key))
+                if (!keys.Contains(key))
                     continue;
 
-                if (
-                    spritePathIds.TryGetValue(key, out var existing)
-                    && existing < info.PathId
-                )
-                    continue;
+                if (!candidates.TryGetValue(key, out var list))
+                {
+                    list = new List<KspSprite>();
+                    candidates[key] = list;
+                }
 
-                spritePathIds[key] = info.PathId;
-                texturePathIds[key] = texture["m_PathID"].AsLong;
-            }
-
-            var result = new Dictionary<SpriteKey, KspTexture>();
-            foreach (var pair in texturePathIds)
-            {
-                var info = ksp.file.GetAssetInfo(pair.Value);
-                result[pair.Key] = ReadTexture(
-                    textureTemplate,
-                    ksp,
-                    info,
-                    dataFolder
+                list.Add(
+                    new KspSprite
+                    {
+                        PathId = info.PathId,
+                        TexturePathId = texture["m_PathID"].AsLong,
+                        Settings = SpriteSettings.Read(sprite),
+                    }
                 );
             }
 
+            var result = new KspTexture[sprites.Count];
+            for (int i = 0; i < sprites.Count; i++)
+            {
+                if (!candidates.TryGetValue(sprites[i].Key, out var list))
+                    continue;
+
+                var match = Choose(list, sprites[i].Settings);
+                var info = ksp.file.GetAssetInfo(match.TexturePathId);
+                result[i] = ReadTexture(textureTemplate, ksp, info, dataFolder);
+            }
+
             return result;
+        }
+
+        /// <summary>
+        /// Chooses the KSP sprite for a stand-in from the KSP sprites with its name and size.
+        /// </summary>
+        /// <remarks>
+        /// KSP has some sprites more than once with the same name and size, and a few of those
+        /// copies have different art. The copies differ in their border, pivot or pixels per
+        /// unit, and each stand-in has the same ones as the copy it stands in for. If no copy
+        /// matches, or several do, the one with the lowest path ID wins. The UIKit mod chooses
+        /// the same way.
+        /// </remarks>
+        static KspSprite Choose(
+            List<KspSprite> candidates,
+            SpriteSettings settings
+        )
+        {
+            KspSprite best = null;
+            foreach (var candidate in candidates)
+            {
+                if (!candidate.Settings.Matches(settings))
+                    continue;
+
+                if (best == null || candidate.PathId < best.PathId)
+                    best = candidate;
+            }
+
+            if (best != null)
+                return best;
+
+            foreach (var candidate in candidates)
+            {
+                if (best == null || candidate.PathId < best.PathId)
+                    best = candidate;
+            }
+
+            return best;
         }
 
         static KspTexture ReadTexture(
@@ -263,6 +375,13 @@ namespace UIKit.Editor
             var reader = file.file.Reader;
             reader.Position = info.GetAbsoluteByteOffset(file.file);
             return reader.ReadCountStringInt32();
+        }
+
+        sealed class KspSprite
+        {
+            public long PathId;
+            public long TexturePathId;
+            public SpriteSettings Settings;
         }
     }
 }

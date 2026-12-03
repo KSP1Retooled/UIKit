@@ -21,7 +21,7 @@ Your mod's asset bundles can use KSP's own UI sprites without shipping them:
    }
    ```
 2. Build your UI with the sprites in `Packages/UIKit/Sprites`. They are
-   stand-ins for KSP's sprites.
+   magenta stand-ins for the sprites that KSP's UI skins use.
 3. To see KSP's art in the editor, use **UIKit > Import KSP Textures...** and
    pick your KSP install. UIKit saves the textures in your project's `Library`
    folder, so they don't get committed or shipped. **UIKit > Remove KSP

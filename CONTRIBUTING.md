@@ -76,8 +76,20 @@ Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Devel
 Mod bundles refer to these sprites by the bundle name and the GUIDs in their
 `.meta` files. Changing either breaks every mod that uses them.
 
-A new stand-in sprite must have the same name and size as the KSP sprite it
-replaces, and its `.meta` file should have the same border.
+The stand-ins are the sprites that KSP's UI skins use. Each one is a plain
+magenta PNG with the same size as its KSP sprite. Its `.meta` file has the
+same border, pivot and pixels per unit as the KSP sprite. KSP has some sprites
+more than once under the same name and size, and those settings tell UIKit
+which copy a stand-in is for.
+
+To add a stand-in, add the KSP sprite's path ID in KSP 1.12.5's
+`sharedassets0.assets` to `tools/StandIns/sprites.txt`, then run:
+```sh
+dotnet run --project tools/StandIns -- <KSP 1.12.5>/KSP_x64_Data <classdata.tpk> tools/StandIns/sprites.txt unity/Packages/io.github.ksp1retooled.uikit/Sprites
+```
+
+This writes a PNG and `.meta` file for each sprite in the list. Stand-ins that
+already exist keep their GUIDs. After that, rebuild `ksp_ui`.
 
 To check the loader against a KSP install without starting the game, run
 `tools/ProxyCheck`:
@@ -85,11 +97,11 @@ To check the loader against a KSP install without starting the game, run
 dotnet run --project tools/ProxyCheck -- src/GameData/ksp_ui <KSP>/KSP_x64_Data <classdata.tpk>
 ```
 
-It needs AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship because
-of its licence. It reads every sprite and texture in KSP's data with the
+Both tools need AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship
+because of its licence. It reads every sprite and texture in KSP's data with the
 layouts that the loader and the editor's texture import use, compares the
-results with the class database, and then lists the sprites that the proxy
-matched.
+results with the class database, and then lists the KSP sprite that each
+stand-in matched.
 
 ## Formatting
 We use `csharpier` to format C# code. You can first install it by running

@@ -38,7 +38,7 @@ namespace UIKit.Development
                 ),
             };
             var options =
-                BuildAssetBundleOptions.UncompressedAssetBundle
+                BuildAssetBundleOptions.ChunkBasedCompression
                 | BuildAssetBundleOptions.ForceRebuildAssetBundle
                 | BuildAssetBundleOptions.DeterministicAssetBundle;
             BuildPipeline.BuildAssetBundles(

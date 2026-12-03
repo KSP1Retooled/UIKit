@@ -15,7 +15,10 @@ internal sealed class ProxyResult
     /// <summary>The proxy bundle, ready for <c>AssetBundle.LoadFromMemory</c>.</summary>
     public byte[] Bundle;
 
-    /// <summary>Stand-in sprites that now use KSP's texture.</summary>
+    /// <summary>
+    /// Stand-in sprites that now use KSP's texture, with the path ID of the
+    /// KSP sprite that each one matched.
+    /// </summary>
     public List<string> Redirected = [];
 
     /// <summary>
@@ -72,7 +75,7 @@ internal static class ProxyBuilder
 
         var sprites = ReadStandInSprites(manager, standIn);
         var wanted = new HashSet<string>(sprites.Select(sprite => sprite.Name));
-        var kspTextures = FindKspTextures(SpriteTemplate(standIn), ksp, wanted);
+        var kspSprites = FindKspSprites(SpriteTemplate(standIn), ksp, wanted);
 
         var externals = standIn.file.Metadata.Externals;
         externals.Add(
@@ -94,14 +97,15 @@ internal static class ProxyBuilder
         foreach (var sprite in sprites)
         {
             var key = new SpriteKey(sprite.Name, sprite.Width, sprite.Height);
-            if (!kspTextures.TryGetValue(key, out var match))
+            if (!kspSprites.TryGetValue(key, out var candidates))
             {
                 result.Missing.Add(key.ToString());
                 continue;
             }
 
+            var match = Choose(candidates, sprite.Settings);
             redirect[sprite.TexturePathId] = match.TexturePathId;
-            result.Redirected.Add(key.ToString());
+            result.Redirected.Add($"{key}: KSP sprite {match.SpritePathId}");
         }
 
         int texturesLeft = 0;
@@ -161,6 +165,7 @@ internal static class ProxyBuilder
                     Width = (int)rect["width"].AsFloat,
                     Height = (int)rect["height"].AsFloat,
                     TexturePathId = texture["m_PathID"].AsLong,
+                    Settings = SpriteSettings.Read(sprite),
                 }
             );
         }
@@ -188,20 +193,16 @@ internal static class ProxyBuilder
     }
 
     /// <summary>
-    /// Finds the texture of each KSP sprite whose name is in
-    /// <paramref name="wanted"/>.
+    /// Finds the KSP sprites whose name is in <paramref name="wanted"/>,
+    /// grouped by name and size.
     /// </summary>
-    /// <remarks>
-    /// KSP has some sprites more than once with the same name and size. The
-    /// one with the lowest path ID wins, so the choice is the same every time.
-    /// </remarks>
-    static Dictionary<SpriteKey, KspSprite> FindKspTextures(
+    static Dictionary<SpriteKey, List<KspSprite>> FindKspSprites(
         AssetTypeTemplateField spriteTemplate,
         AssetsFileInstance ksp,
         HashSet<string> wanted
     )
     {
-        var result = new Dictionary<SpriteKey, KspSprite>();
+        var result = new Dictionary<SpriteKey, List<KspSprite>>();
         foreach (var info in ksp.file.GetAssetsOfType(AssetClassID.Sprite))
         {
             // Reading only the name first skips the mesh data of the thousands
@@ -224,20 +225,43 @@ internal static class ProxyBuilder
                 (int)rect["width"].AsFloat,
                 (int)rect["height"].AsFloat
             );
-            if (
-                result.TryGetValue(key, out var existing)
-                && existing.SpritePathId < info.PathId
-            )
-                continue;
-
-            result[key] = new KspSprite
+            if (!result.TryGetValue(key, out var candidates))
             {
-                SpritePathId = info.PathId,
-                TexturePathId = texture["m_PathID"].AsLong,
-            };
+                candidates = [];
+                result[key] = candidates;
+            }
+
+            candidates.Add(
+                new KspSprite
+                {
+                    SpritePathId = info.PathId,
+                    TexturePathId = texture["m_PathID"].AsLong,
+                    Settings = SpriteSettings.Read(sprite),
+                }
+            );
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Chooses the KSP sprite for a stand-in from the KSP sprites with its
+    /// name and size.
+    /// </summary>
+    /// <remarks>
+    /// KSP has some sprites more than once with the same name and size, and a
+    /// few of those copies have different art. The copies differ in their
+    /// border, pivot or pixels per unit, and each stand-in has the same ones as
+    /// the copy it stands in for. If no copy matches, or several do, the one
+    /// with the lowest path ID wins, so the choice is the same every time.
+    /// </remarks>
+    static KspSprite Choose(List<KspSprite> candidates, SpriteSettings settings)
+    {
+        var matching = candidates.Where(c => c.Settings.Matches(settings));
+        if (!matching.Any())
+            matching = candidates;
+
+        return matching.OrderBy(c => c.SpritePathId).First();
     }
 
     /// <summary>
@@ -307,17 +331,62 @@ internal static class ProxyBuilder
         public override string ToString() => $"{name} ({width}x{height})";
     }
 
+    /// <summary>
+    /// The settings that tell KSP's copies of a sprite apart.
+    /// </summary>
+    readonly struct SpriteSettings
+    {
+        const float Tolerance = 0.001f;
+
+        readonly float left;
+        readonly float bottom;
+        readonly float right;
+        readonly float top;
+        readonly float pivotX;
+        readonly float pivotY;
+        readonly float pixelsPerUnit;
+
+        SpriteSettings(AssetTypeValueField sprite)
+        {
+            var border = sprite["m_Border"];
+            var pivot = sprite["m_Pivot"];
+            left = border["x"].AsFloat;
+            bottom = border["y"].AsFloat;
+            right = border["z"].AsFloat;
+            top = border["w"].AsFloat;
+            pivotX = pivot["x"].AsFloat;
+            pivotY = pivot["y"].AsFloat;
+            pixelsPerUnit = sprite["m_PixelsToUnits"].AsFloat;
+        }
+
+        public static SpriteSettings Read(AssetTypeValueField sprite) =>
+            new(sprite);
+
+        public bool Matches(SpriteSettings other) =>
+            Near(left, other.left)
+            && Near(bottom, other.bottom)
+            && Near(right, other.right)
+            && Near(top, other.top)
+            && Near(pivotX, other.pivotX)
+            && Near(pivotY, other.pivotY)
+            && Near(pixelsPerUnit, other.pixelsPerUnit);
+
+        static bool Near(float a, float b) => Math.Abs(a - b) <= Tolerance;
+    }
+
     struct StandInSprite
     {
         public string Name;
         public int Width;
         public int Height;
         public long TexturePathId;
+        public SpriteSettings Settings;
     }
 
     struct KspSprite
     {
         public long SpritePathId;
         public long TexturePathId;
+        public SpriteSettings Settings;
     }
 }

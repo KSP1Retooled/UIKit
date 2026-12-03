@@ -88,25 +88,27 @@ namespace UIKit.Editor
                     $"There are no sprites in the {ModBundles.KspUiBundle} bundle"
                 );
 
-            var keys = new HashSet<SpriteKey>();
+            var queries = new List<SpriteQuery>();
             foreach (var standIn in standIns)
-                keys.Add(standIn.Key);
+                queries.Add(standIn.Query);
 
             var textures = KspData.ReadTextures(
                 BuildLayoutBundle(standIns[0].Path),
                 dataFolder,
-                keys
+                queries
             );
 
             DeleteFolder();
             Directory.CreateDirectory(Folder);
             int imported = 0;
-            foreach (var standIn in standIns)
+            for (int i = 0; i < standIns.Count; i++)
             {
-                if (!textures.TryGetValue(standIn.Key, out var texture))
+                var standIn = standIns[i];
+                var texture = textures[i];
+                if (texture == null)
                 {
                     Debug.LogWarning(
-                        $"[UIKit] KSP has no sprite {standIn.Key}, so it keeps its stand-in texture"
+                        $"[UIKit] KSP has no sprite {standIn.Query.Key}, so it keeps its stand-in texture"
                     );
                     continue;
                 }
@@ -117,7 +119,7 @@ namespace UIKit.Editor
                 )
                 {
                     Debug.LogWarning(
-                        $"[UIKit] KSP's texture for {standIn.Key} is {texture.Width}x{texture.Height}, "
+                        $"[UIKit] KSP's texture for {standIn.Query.Key} is {texture.Width}x{texture.Height}, "
                             + $"but the stand-in's is {standIn.TextureWidth}x{standIn.TextureHeight}. "
                             + "The sprite keeps its stand-in texture."
                     );
@@ -165,16 +167,30 @@ namespace UIKit.Editor
                 if (sprite == null)
                     continue;
 
+                var rect = sprite.rect;
+                var border = sprite.border;
                 standIns.Add(
                     new StandIn
                     {
                         Path = path,
                         Guid = AssetDatabase.AssetPathToGUID(path),
-                        Key = new SpriteKey(
-                            sprite.name,
-                            (int)sprite.rect.width,
-                            (int)sprite.rect.height
-                        ),
+                        Query = new SpriteQuery
+                        {
+                            Key = new SpriteKey(
+                                sprite.name,
+                                (int)rect.width,
+                                (int)rect.height
+                            ),
+                            Settings = new SpriteSettings(
+                                border.x,
+                                border.y,
+                                border.z,
+                                border.w,
+                                sprite.pivot.x / rect.width,
+                                sprite.pivot.y / rect.height,
+                                sprite.pixelsPerUnit
+                            ),
+                        },
                         TextureWidth = sprite.texture.width,
                         TextureHeight = sprite.texture.height,
                     }
@@ -260,7 +276,7 @@ namespace UIKit.Editor
         {
             public string Path;
             public string Guid;
-            public SpriteKey Key;
+            public SpriteQuery Query;
             public int TextureWidth;
             public int TextureHeight;
         }
