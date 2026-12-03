@@ -1,0 +1,9 @@
+/Library/
+/Logs/
+/Temp/
+/UserSettings/
+/obj/
+/*.csproj
+/*.sln
+/Packages/packages-lock.json
+/.vscode/

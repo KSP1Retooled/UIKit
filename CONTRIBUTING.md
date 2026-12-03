@@ -63,13 +63,18 @@ It's embedded in the Unity 2019.4.18f1 project in `unity`, so you can open
 that project to work on it. Keep its `version` in `package.json` the same as
 `Version` in `Directory.Build.props`.
 
-## The `ksp_ui` bundle
-The stand-in sprites are in the package's `Sprites` folder. After you change
-them, rebuild `src/GameData/ksp_ui` and commit it. If you have imported KSP's
+For your code editor to see the package's code, Unity has to generate a C#
+project for it. In **Edit > Preferences > External Tools**, tick **Embedded
+packages** and **Local packages** under **Generate .csproj files for**. This
+setting applies to every Unity project on your computer.
+
+## The imports bundle
+The stand-in sprites are in the package's `Imports` folder. After you change
+them, rebuild `src/GameData/uikit-imports.unity3d` and commit it. If you have imported KSP's
 textures, use **UIKit > Development > Remove KSP Textures** first, so that
 the bundle doesn't contain KSP's art. The build stops if you forget. In the
 editor, use
-**UIKit > Development > Build ksp_ui Bundle**, or run:
+**UIKit > Development > Build Imports Bundle**, or run:
 ```sh
 Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Development.BuildKspUiBundle.Build
 ```
@@ -77,32 +82,59 @@ Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Devel
 Mod bundles refer to these sprites by the bundle name and the GUIDs in their
 `.meta` files. Changing either breaks every mod that uses them.
 
-The stand-ins are the sprites that KSP's UI skins use. Each one is a plain
-magenta PNG with the same size as its KSP sprite. Its `.meta` file has the
-same border, pivot and pixels per unit as the KSP sprite. KSP has some sprites
-more than once under the same name and size, and those settings tell UIKit
-which copy a stand-in is for.
+There is a stand-in for every sprite in KSP's data files. Each stand-in is a
+plain magenta PNG with the same size as the KSP texture. Its `.meta` file has
+every KSP sprite on that texture, with the same rect, border, pivot and pixels
+per unit. So a KSP sprite sheet becomes one stand-in with several sprites. KSP
+has some sprites more than once under the same name and size, and those
+settings tell UIKit which copy a stand-in is for. Unity names a single sprite
+after its file, so if two stand-ins would have the same file name, the second
+one gets a number and its sprite is set up like a sheet.
 
-To add a stand-in, add the KSP sprite's path ID in KSP 1.12.5's
-`sharedassets0.assets` to `tools/StandIns/sprites.txt`, then run:
+Each stand-in is in a subfolder named after the KSP file that has its texture,
+such as `Imports/sharedassets0.assets`.
+
+To add a stand-in, add the KSP sprite's file, path ID and name in KSP 1.12.5
+to `tools/StandIns/sprites.txt`, then run:
 ```sh
-dotnet run --project tools/StandIns -- <KSP 1.12.5>/KSP_x64_Data <classdata.tpk> tools/StandIns/sprites.txt unity/Packages/io.github.ksp1retooled.uikit/Sprites
+dotnet run --project tools/StandIns -- <KSP 1.12.5>/KSP_x64_Data <classdata.tpk> tools/StandIns/sprites.txt unity/Packages/io.github.ksp1retooled.uikit/Imports unity/Packages/io.github.ksp1retooled.uikit/Editor/Shared/SpriteList.cs
 ```
 
-This writes a PNG and `.meta` file for each sprite in the list. Stand-ins that
-already exist keep their GUIDs. After that, rebuild `ksp_ui`.
+This writes a PNG and `.meta` file for the texture of each sprite in the list.
+Stand-ins that already exist keep their GUIDs and sprite IDs. It also writes
+`Editor/Shared/SpriteList.cs`, which lists every stand-in sprite with the KSP
+file, name, size and settings of the KSP sprite it stands in for. The files in
+`Editor/Shared` have to build with Unity 2019.4's C# 7.3, because the editor
+compiles them. After that, rebuild the imports bundle.
 
 To check the loader against a KSP install without starting the game, run
 `tools/ProxyCheck`:
 ```sh
-dotnet run --project tools/ProxyCheck -- src/GameData/ksp_ui <KSP>/KSP_x64_Data <classdata.tpk>
+dotnet run --project tools/ProxyCheck -- src/GameData/uikit-imports.unity3d <KSP> unity/Packages/io.github.ksp1retooled.uikit/Layouts <classdata.tpk>
 ```
 
 Both tools need AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship
-because of its licence. It reads every sprite and texture in KSP's data with the
-layouts that the loader and the editor's texture import use, compares the
-results with the class database, and then lists the KSP sprite that each
-stand-in matched.
+because of its licence. ProxyCheck reads every sprite and texture in KSP's data
+files with the layout templates that the loader uses, and compares the results
+with the class database. Then it builds the proxy and lists the KSP texture
+that each stand-in sprite now uses. ProxyCheck also needs
+`UnityEngine.CoreModule.dll` from the KSP install in your `UIKit.props.user`.
+
+## Layout templates
+KSP's data has no type trees, so UIKit reads KSP's sprites and textures with
+the type trees from a template bundle. Each Unity version that KSP uses needs
+its own template: 2019.2.2f1 for KSP 1.8 to 1.11, and 2019.4.18f1 for KSP
+1.12. The templates are in the package's `Layouts` folder, named after the
+Unity version. To rebuild one, run this with that version of Unity:
+```sh
+Unity -batchmode -quit -nographics -projectPath tools/LayoutTemplates -executeMethod BuildLayoutTemplate.Build
+```
+
+The project in `tools/LayoutTemplates` was saved with Unity 2019.4.18f1. For
+2019.2.2f1, copy its `Assets` folder and `Packages/manifest.json` to a new
+folder, and run the command on that folder with
+`-layoutsFolder <UIKit>/unity/Packages/io.github.ksp1retooled.uikit/Layouts`
+added.
 
 ## Formatting
 We use `csharpier` to format C# code. You can first install it by running

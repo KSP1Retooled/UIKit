@@ -1,0 +1,105 @@
+fileFormatVersion: 2
+guid: 07ecfe1ef0a44aef863e41070681f702
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 21300000
+    second: StagingGroup-InfoPanel_Left
+  - first:
+      213: 21300002
+    second: StagingGroup-InfoPanel_Right
+  externalObjects: {}
+  serializedVersion: 11
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+  isReadable: 0
+  textureType: 8
+  textureShape: 1
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 0
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 500
+  spriteBorder: {x: 1, y: 0, z: 24, w: 0}
+  spriteGenerateFallbackPhysicsShape: 0
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  wrapU: 1
+  wrapV: 1
+  wrapW: 1
+  nPOTScale: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureCompression: 0
+  platformSettings:
+  - serializedVersion: 3
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    textureFormat: -1
+    textureCompression: 0
+    overridden: 0
+  - serializedVersion: 3
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    textureFormat: 4
+    textureCompression: 0
+    overridden: 1
+  spriteSheet:
+    serializedVersion: 2
+    sprites: 
+    - serializedVersion: 2
+      name: StagingGroup-InfoPanel_Left
+      rect:
+        serializedVersion: 2
+        x: 5
+        y: 141
+        width: 33
+        height: 104
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 1, y: 0, z: 24, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7416e015471a40568876061990cde281
+      internalID: 21300000
+      vertices: []
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: StagingGroup-InfoPanel_Right
+      rect:
+        serializedVersion: 2
+        x: 15
+        y: 13
+        width: 33
+        height: 104
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 24, y: 0, z: 1, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1e286ead20de42b887a21dfc074ca0cf
+      internalID: 21300002
+      vertices: []
+      indices:
+      edges: []
+      weights: []
+    outline: []
+    physicsShape: []
+    bones: []
+    spriteID: 
+    vertices: []
+    indices:
+    edges: []
+    weights: []
+  spritePackingTag:
+  userData:
+  assetBundleName: uikit-imports.unity3d
+  assetBundleVariant:

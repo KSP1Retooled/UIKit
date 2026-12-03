@@ -30,6 +30,11 @@
     <Publicize Include="Assembly-CSharp" />
   </ItemGroup>
 
+  <!-- Code that the mod shares with the Unity package's editor tools. -->
+  <ItemGroup>
+    <Compile Include="$(ProjectRootDir)unity\Packages\io.github.ksp1retooled.uikit\Editor\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
   <!--
     It's really easy for old binaries to stick around in GameData and bin
     directories. This step makes sure that doesn't happen.
@@ -44,9 +49,15 @@
   </Target>
 
   <Target Name="CopyGameDataFiles" AfterTargets="CopyFilesToOutputDirectory">
+    <PropertyGroup>
+      <LayoutsDir>$(ProjectRootDir)unity\Packages\io.github.ksp1retooled.uikit\Layouts</LayoutsDir>
+    </PropertyGroup>
     <ItemGroup>
       <GameDataFiles Include="$(ProjectRootDir)\src\GameData\**\*.*" />
+      <!-- The type tree templates that the loader reads KSP's data with. -->
+      <LayoutFiles Include="$(LayoutsDir)\*" Exclude="$(LayoutsDir)\*.meta" />
     </ItemGroup>
     <Copy SourceFiles="@(GameDataFiles)" DestinationFolder="$(GameDataOutDir)\%(RecursiveDir)" />
+    <Copy SourceFiles="@(LayoutFiles)" DestinationFolder="$(GameDataOutDir)\Layouts" />
   </Target>
 </Project>

@@ -16,46 +16,52 @@ internal sealed class ProxyResult
     public byte[] Bundle;
 
     /// <summary>
-    /// Stand-in sprites that now use KSP's texture, with the path ID of the
-    /// KSP sprite that each one matched.
+    /// Stand-in sprites that now use KSP's texture, with the KSP file and path
+    /// ID of that texture.
     /// </summary>
     public List<string> Redirected = [];
 
     /// <summary>
-    /// Stand-in sprites that KSP has no match for. They keep the stand-in
-    /// texture.
+    /// Stand-in sprites that keep the stand-in art, because KSP has no texture
+    /// for them.
     /// </summary>
     public List<string> Missing = [];
 }
 
 /// <summary>
-/// Turns the stand-in ksp_ui bundle into a proxy whose sprites use KSP's own
+/// Turns the stand-in imports bundle into a proxy whose sprites use KSP's own
 /// textures.
 /// </summary>
 /// <remarks>
 /// Mod bundles refer to the stand-in sprites by the bundle's internal name and
-/// the sprites' path IDs, so the proxy keeps every Sprite object. Only each
-/// sprite's texture reference changes: it points into KSP's player data, and
-/// the stand-in texture is removed. KSP's sprites are found by name and size,
-/// so the same stand-in bundle works with every KSP version and platform.
+/// the sprites' path IDs, so the proxy keeps every Sprite object. Only the
+/// texture references change. Each stand-in texture that KSP has a texture for
+/// is removed, and references to it point at KSP's texture in the player data
+/// instead. The others become one 1x1 magenta texture.
+/// <see cref="SpriteImporter"/> finds KSP's textures, so the same stand-in
+/// bundle works with every KSP version that has a layout template.
 /// </remarks>
 internal static class ProxyBuilder
 {
-    /// <summary>
-    /// The player data file that holds KSP's UI sprites. It belongs to the
-    /// loading scene, so the game loads it at startup.
-    /// </summary>
-    public const string KspFileName = "sharedassets0.assets";
-
     /// <summary>Builds the proxy bundle.</summary>
-    /// <param name="standInPath">The editor-built ksp_ui bundle.</param>
-    /// <param name="kspFilePath">The path to KSP's <see cref="KspFileName"/>.</param>
-    public static ProxyResult Build(string standInPath, string kspFilePath)
+    /// <param name="standInPath">The editor-built imports bundle.</param>
+    /// <param name="kspdir">
+    /// The KSP install, its data folder, or <c>Application.dataPath</c>.
+    /// </param>
+    /// <param name="layoutsFolder">
+    /// The folder with the layout templates, or null for UIKit's own.
+    /// </param>
+    public static ProxyResult Build(
+        string standInPath,
+        string kspdir,
+        string layoutsFolder = null
+    )
     {
+        var kspTextures = FindKspTextures(kspdir, layoutsFolder);
         var manager = new AssetsManager();
         try
         {
-            return BuildProxy(manager, standInPath, kspFilePath);
+            return BuildProxy(manager, standInPath, kspTextures);
         }
         finally
         {
@@ -63,52 +69,117 @@ internal static class ProxyBuilder
         }
     }
 
+    /// <summary>
+    /// KSP's texture for each stand-in sprite that KSP has, by the stand-in's
+    /// name and size.
+    /// </summary>
+    static Dictionary<SpriteKey, List<KspTexture>> FindKspTextures(
+        string kspdir,
+        string layoutsFolder
+    )
+    {
+        var matches = SpriteImporter.LoadSprites(
+            kspdir,
+            sprite => new KspTexture(
+                sprite.StandIn.Query,
+                sprite.Id.TextureBundle,
+                sprite.Id.TexturePathId,
+                sprite.Width,
+                sprite.Height
+            ),
+            layoutsFolder
+        );
+
+        var result = new Dictionary<SpriteKey, List<KspTexture>>();
+        foreach (var match in matches)
+        {
+            var key = match.Query.Key;
+            if (!result.TryGetValue(key, out var list))
+            {
+                list = [];
+                result[key] = list;
+            }
+
+            list.Add(match);
+        }
+
+        return result;
+    }
+
     static ProxyResult BuildProxy(
         AssetsManager manager,
         string standInPath,
-        string kspFilePath
+        Dictionary<SpriteKey, List<KspTexture>> kspTextures
     )
     {
         var bundle = manager.LoadBundleFile(standInPath, true);
         var standIn = manager.LoadAssetsFileFromBundle(bundle, 0, false);
-        var ksp = manager.LoadAssetsFile(kspFilePath, false);
-
         var sprites = ReadStandInSprites(manager, standIn);
-        var wanted = new HashSet<string>(sprites.Select(sprite => sprite.Name));
-        var kspSprites = FindKspSprites(SpriteTemplate(standIn), ksp, wanted);
+        var externals = new ExternalFiles(standIn.file.Metadata.Externals);
 
-        var externals = standIn.file.Metadata.Externals;
-        externals.Add(
-            new AssetsFileExternal
-            {
-                VirtualAssetPathName = "",
-                PathName = KspFileName,
-                OriginalPathName = KspFileName,
-                Type = AssetsFileExternalType.Normal,
-                Guid = default,
-            }
-        );
-        int kspFileId = externals.Count;
-
-        var result = new ProxyResult();
-
-        // Stand-in texture path ID -> KSP texture path ID.
-        var redirect = new Dictionary<long, long>();
+        // Stand-in texture path ID -> KSP texture. The first sprite on a
+        // stand-in texture decides, as in the editor's texture import.
+        var redirect = new Dictionary<long, PPtr>();
+        var rejected = new HashSet<long>();
         foreach (var sprite in sprites)
         {
-            var key = new SpriteKey(sprite.Name, sprite.Width, sprite.Height);
-            if (!kspSprites.TryGetValue(key, out var candidates))
+            var texture = sprite.TexturePathId;
+            if (redirect.ContainsKey(texture) || rejected.Contains(texture))
+                continue;
+
+            var match = FindMatch(kspTextures, sprite);
+            if (match == null)
+                continue;
+
+            if (
+                match.Width != sprite.TextureWidth
+                || match.Height != sprite.TextureHeight
+            )
             {
-                result.Missing.Add(key.ToString());
+                rejected.Add(texture);
                 continue;
             }
 
-            var match = Choose(candidates, sprite.Settings);
-            redirect[sprite.TexturePathId] = match.TexturePathId;
-            result.Redirected.Add($"{key}: KSP sprite {match.SpritePathId}");
+            redirect[texture] = new PPtr(
+                externals.FileId(match.File),
+                match.PathId
+            );
         }
 
-        int texturesLeft = 0;
+        var result = new ProxyResult();
+        foreach (var sprite in sprites)
+        {
+            if (!redirect.TryGetValue(sprite.TexturePathId, out var target))
+            {
+                result.Missing.Add(sprite.Key.ToString());
+                continue;
+            }
+
+            result.Redirected.Add(
+                $"{sprite.Key}: {externals.Name(target.FileId)} texture {target.PathId}"
+            );
+        }
+
+        // The stand-in textures are plain magenta, so the ones that KSP has no
+        // texture for can all share one 1x1 magenta texture. The sprites look
+        // the same, and the proxy doesn't need the stand-in pixels at all.
+        long magenta = 0;
+        foreach (
+            var info in standIn.file.GetAssetsOfType(AssetClassID.Texture2D)
+        )
+        {
+            if (redirect.ContainsKey(info.PathId))
+                continue;
+
+            if (magenta == 0)
+            {
+                magenta = info.PathId;
+                continue;
+            }
+
+            redirect[info.PathId] = new PPtr(0, magenta);
+        }
+
         foreach (var info in standIn.file.AssetInfos)
         {
             if (redirect.ContainsKey(info.PathId))
@@ -117,24 +188,23 @@ internal static class ProxyBuilder
                 continue;
             }
 
-            if (info.TypeId == (int)AssetClassID.Texture2D)
-                texturesLeft++;
-
             var field = manager.GetBaseField(standIn, info);
-            if (RedirectPPtrs(field, redirect, kspFileId))
+            if (info.PathId == magenta)
+            {
+                MakeMagentaPixel(field);
+                info.SetNewData(field);
+                continue;
+            }
+
+            if (RedirectPPtrs(field, redirect))
                 info.SetNewData(field);
         }
 
+        // The .resS entry only holds the stand-in textures' pixels.
         var dirs = bundle.file.BlockAndDirInfo.DirectoryInfos;
         dirs[0].SetNewData(standIn.file);
-
-        // The .resS entry only holds texture pixels, so it can go once every
-        // stand-in texture has been replaced.
-        if (texturesLeft == 0)
-        {
-            foreach (var dir in dirs.Where(IsResourceFile))
-                dir.SetRemoved();
-        }
+        foreach (var dir in dirs.Where(IsResourceFile))
+            dir.SetRemoved();
 
         using var stream = new MemoryStream();
         using (var writer = new AssetsFileWriter(stream))
@@ -142,6 +212,46 @@ internal static class ProxyBuilder
 
         result.Bundle = stream.ToArray();
         return result;
+    }
+
+    /// <summary>
+    /// KSP's texture for a stand-in sprite, or null if KSP has none. KSP's
+    /// sprite has to have the same name, size, border, pivot and pixels per
+    /// unit.
+    /// </summary>
+    static KspTexture FindMatch(
+        Dictionary<SpriteKey, List<KspTexture>> kspTextures,
+        StandInSprite sprite
+    )
+    {
+        if (!kspTextures.TryGetValue(sprite.Key, out var candidates))
+            return null;
+
+        return candidates.FirstOrDefault(candidate =>
+            candidate.Query.Settings.Matches(sprite.Settings)
+        );
+    }
+
+    /// <summary>
+    /// Turns a stand-in texture into a 1x1 magenta RGBA32 texture, with its
+    /// pixel in the texture itself rather than in the .resS entry.
+    /// </summary>
+    static void MakeMagentaPixel(AssetTypeValueField texture)
+    {
+        const int RGBA32 = 4;
+
+        texture["m_Width"].AsInt = 1;
+        texture["m_Height"].AsInt = 1;
+        texture["m_CompleteImageSize"].AsInt = 4;
+        texture["m_TextureFormat"].AsInt = RGBA32;
+        texture["m_MipCount"].AsInt = 1;
+        texture["m_StreamingMipmaps"].AsBool = false;
+        texture["image data"].AsByteArray = [255, 0, 255, 255];
+
+        var stream = texture["m_StreamData"];
+        stream["offset"].AsULong = 0;
+        stream["size"].AsUInt = 0;
+        stream["path"].AsString = "";
     }
 
     static bool IsResourceFile(AssetBundleDirectoryInfo dir) =>
@@ -152,20 +262,34 @@ internal static class ProxyBuilder
         AssetsFileInstance standIn
     )
     {
+        var textures = new Dictionary<long, AssetTypeValueField>();
+        foreach (
+            var info in standIn.file.GetAssetsOfType(AssetClassID.Texture2D)
+        )
+            textures[info.PathId] = manager.GetBaseField(standIn, info);
+
         var sprites = new List<StandInSprite>();
         foreach (var info in standIn.file.GetAssetsOfType(AssetClassID.Sprite))
         {
             var sprite = manager.GetBaseField(standIn, info);
             var rect = sprite["m_Rect"];
-            var texture = sprite["m_RD"]["texture"];
+            var texturePathId = sprite["m_RD"]["texture"]["m_PathID"].AsLong;
+            if (!textures.TryGetValue(texturePathId, out var texture))
+                continue;
+
             sprites.Add(
                 new StandInSprite
                 {
-                    Name = sprite["m_Name"].AsString,
-                    Width = (int)rect["width"].AsFloat,
-                    Height = (int)rect["height"].AsFloat,
-                    TexturePathId = texture["m_PathID"].AsLong,
+                    Key = new SpriteKey(
+                        null,
+                        sprite["m_Name"].AsString,
+                        (int)rect["width"].AsFloat,
+                        (int)rect["height"].AsFloat
+                    ),
                     Settings = SpriteSettings.Read(sprite),
+                    TexturePathId = texturePathId,
+                    TextureWidth = texture["m_Width"].AsInt,
+                    TextureHeight = texture["m_Height"].AsInt,
                 }
             );
         }
@@ -174,115 +298,12 @@ internal static class ProxyBuilder
     }
 
     /// <summary>
-    /// The Sprite layout from the stand-in bundle's type tree.
-    /// </summary>
-    /// <remarks>
-    /// KSP's player data has no type trees, so its sprites are read with the
-    /// layout that Unity 2019.4 wrote into the stand-in bundle. Unity 2019.2,
-    /// which older KSP versions use, has the same Sprite layout.
-    /// tools/ProxyCheck compares the two on a real install.
-    /// </remarks>
-    static AssetTypeTemplateField SpriteTemplate(AssetsFileInstance standIn)
-    {
-        var type = standIn.file.Metadata.FindTypeTreeTypeByID(
-            (int)AssetClassID.Sprite
-        );
-        var template = new AssetTypeTemplateField();
-        template.FromTypeTree(type);
-        return template;
-    }
-
-    /// <summary>
-    /// Finds the KSP sprites whose name is in <paramref name="wanted"/>,
-    /// grouped by name and size.
-    /// </summary>
-    static Dictionary<SpriteKey, List<KspSprite>> FindKspSprites(
-        AssetTypeTemplateField spriteTemplate,
-        AssetsFileInstance ksp,
-        HashSet<string> wanted
-    )
-    {
-        var result = new Dictionary<SpriteKey, List<KspSprite>>();
-        foreach (var info in ksp.file.GetAssetsOfType(AssetClassID.Sprite))
-        {
-            // Reading only the name first skips the mesh data of the thousands
-            // of sprites that we don't need.
-            if (!wanted.Contains(ReadName(ksp, info)))
-                continue;
-
-            var sprite = spriteTemplate.MakeValue(
-                ksp.file.Reader,
-                info.GetAbsoluteByteOffset(ksp.file),
-                null
-            );
-            var texture = sprite["m_RD"]["texture"];
-            if (texture["m_FileID"].AsInt != 0)
-                continue;
-
-            var rect = sprite["m_Rect"];
-            var key = new SpriteKey(
-                sprite["m_Name"].AsString,
-                (int)rect["width"].AsFloat,
-                (int)rect["height"].AsFloat
-            );
-            if (!result.TryGetValue(key, out var candidates))
-            {
-                candidates = [];
-                result[key] = candidates;
-            }
-
-            candidates.Add(
-                new KspSprite
-                {
-                    SpritePathId = info.PathId,
-                    TexturePathId = texture["m_PathID"].AsLong,
-                    Settings = SpriteSettings.Read(sprite),
-                }
-            );
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// Chooses the KSP sprite for a stand-in from the KSP sprites with its
-    /// name and size.
-    /// </summary>
-    /// <remarks>
-    /// KSP has some sprites more than once with the same name and size, and a
-    /// few of those copies have different art. The copies differ in their
-    /// border, pivot or pixels per unit, and each stand-in has the same ones as
-    /// the copy it stands in for. If no copy matches, or several do, the one
-    /// with the lowest path ID wins, so the choice is the same every time.
-    /// </remarks>
-    static KspSprite Choose(List<KspSprite> candidates, SpriteSettings settings)
-    {
-        var matching = candidates.Where(c => c.Settings.Matches(settings));
-        if (!matching.Any())
-            matching = candidates;
-
-        return matching.OrderBy(c => c.SpritePathId).First();
-    }
-
-    /// <summary>
-    /// Reads an object's <c>m_Name</c>, which is the first field of every
-    /// named object.
-    /// </summary>
-    static string ReadName(AssetsFileInstance inst, AssetFileInfo info)
-    {
-        var reader = inst.file.Reader;
-        reader.Position = info.GetAbsoluteByteOffset(inst.file);
-        return reader.ReadCountStringInt32();
-    }
-
-    /// <summary>
     /// Points every reference to a redirected stand-in texture at KSP's
     /// texture instead. Returns whether anything changed.
     /// </summary>
     static bool RedirectPPtrs(
         AssetTypeValueField field,
-        Dictionary<long, long> redirect,
-        int kspFileId
+        Dictionary<long, PPtr> redirect
     )
     {
         if (field.Children == null)
@@ -298,95 +319,78 @@ internal static class ProxyBuilder
             if (!redirect.TryGetValue(pathId.AsLong, out var target))
                 return false;
 
-            fileId.AsInt = kspFileId;
-            pathId.AsLong = target;
+            fileId.AsInt = target.FileId;
+            pathId.AsLong = target.PathId;
             return true;
         }
 
         bool changed = false;
         foreach (var child in field.Children)
-            changed |= RedirectPPtrs(child, redirect, kspFileId);
+            changed |= RedirectPPtrs(child, redirect);
 
         return changed;
     }
 
-    readonly struct SpriteKey(string name, int width, int height)
-        : IEquatable<SpriteKey>
-    {
-        readonly string name = name;
-        readonly int width = width;
-        readonly int height = height;
-
-        public bool Equals(SpriteKey other) =>
-            name == other.name
-            && width == other.width
-            && height == other.height;
-
-        public override bool Equals(object obj) =>
-            obj is SpriteKey other && Equals(other);
-
-        public override int GetHashCode() =>
-            (name.GetHashCode() * 397 ^ width) * 397 ^ height;
-
-        public override string ToString() => $"{name} ({width}x{height})";
-    }
-
     /// <summary>
-    /// The settings that tell KSP's copies of a sprite apart.
+    /// The stand-in bundle's external files, with a KSP data file added the
+    /// first time a texture in it is used.
     /// </summary>
-    readonly struct SpriteSettings
+    sealed class ExternalFiles(List<AssetsFileExternal> externals)
     {
-        const float Tolerance = 0.001f;
-
-        readonly float left;
-        readonly float bottom;
-        readonly float right;
-        readonly float top;
-        readonly float pivotX;
-        readonly float pivotY;
-        readonly float pixelsPerUnit;
-
-        SpriteSettings(AssetTypeValueField sprite)
+        public int FileId(string file)
         {
-            var border = sprite["m_Border"];
-            var pivot = sprite["m_Pivot"];
-            left = border["x"].AsFloat;
-            bottom = border["y"].AsFloat;
-            right = border["z"].AsFloat;
-            top = border["w"].AsFloat;
-            pivotX = pivot["x"].AsFloat;
-            pivotY = pivot["y"].AsFloat;
-            pixelsPerUnit = sprite["m_PixelsToUnits"].AsFloat;
+            int index = externals.FindIndex(external =>
+                external.PathName == file
+            );
+            if (index >= 0)
+                return index + 1;
+
+            externals.Add(
+                new AssetsFileExternal
+                {
+                    VirtualAssetPathName = "",
+                    PathName = file,
+                    OriginalPathName = file,
+                    Type = AssetsFileExternalType.Normal,
+                    Guid = default,
+                }
+            );
+            return externals.Count;
         }
 
-        public static SpriteSettings Read(AssetTypeValueField sprite) =>
-            new(sprite);
+        public string Name(int fileId) => externals[fileId - 1].PathName;
+    }
 
-        public bool Matches(SpriteSettings other) =>
-            Near(left, other.left)
-            && Near(bottom, other.bottom)
-            && Near(right, other.right)
-            && Near(top, other.top)
-            && Near(pivotX, other.pivotX)
-            && Near(pivotY, other.pivotY)
-            && Near(pixelsPerUnit, other.pixelsPerUnit);
+    readonly struct PPtr(int fileId, long pathId)
+    {
+        public readonly int FileId = fileId;
+        public readonly long PathId = pathId;
+    }
 
-        static bool Near(float a, float b) => Math.Abs(a - b) <= Tolerance;
+    sealed class KspTexture(
+        SpriteQuery query,
+        string file,
+        long pathId,
+        int width,
+        int height
+    )
+    {
+        /// <summary>The stand-in sprite that KSP's sprite matched.</summary>
+        public readonly SpriteQuery Query = query;
+
+        /// <summary>The KSP data file that has the texture.</summary>
+        public readonly string File = file;
+        public readonly long PathId = pathId;
+        public readonly int Width = width;
+        public readonly int Height = height;
     }
 
     struct StandInSprite
     {
-        public string Name;
-        public int Width;
-        public int Height;
-        public long TexturePathId;
+        public SpriteKey Key;
         public SpriteSettings Settings;
-    }
-
-    struct KspSprite
-    {
-        public long SpritePathId;
         public long TexturePathId;
-        public SpriteSettings Settings;
+        public int TextureWidth;
+        public int TextureHeight;
     }
 }

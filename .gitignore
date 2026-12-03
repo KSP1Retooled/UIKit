@@ -14,4 +14,5 @@ obj/
 /unity/obj/
 /unity/*.csproj
 /unity/*.sln
+/unity/.vscode/
 /tools/ProxyCheck/out/

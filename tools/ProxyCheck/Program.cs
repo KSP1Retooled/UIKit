@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
@@ -6,68 +8,113 @@ using UIKit.Loader;
 
 namespace UIKit.Tools;
 
-// ProxyCheck <ksp_ui> <KSP data folder> <classdata.tpk> [out bundle]
+// ProxyCheck <imports bundle> <KSP install> <Layouts folder> <classdata.tpk> [out bundle]
 //
-// The loader reads KSP's sprites with the Sprite type tree from the stand-in
-// bundle (Unity 2019.4), and the editor's KSP texture import reads textures
-// with the editor's Texture2D type tree. This reads every Sprite and Texture2D
-// in the KSP file both that way and with AssetsTools.NET's class database for
-// the file's own Unity version, and fails if any of them differ. It then builds the proxy and
-// prints what it matched. classdata.tpk is only needed here, never in game.
+// KSP's data has no type trees, so the loader reads it with the layout templates
+// in the Layouts folder. This reads every Sprite and Texture2D in KSP's data
+// files both with those templates and with AssetsTools.NET's class database for
+// each file's own Unity version, and fails if any of them differ. It then builds
+// the proxy and prints what it matched. classdata.tpk is only needed here, never
+// in game.
 static class Program
 {
     static int Main(string[] args)
     {
         var standInPath = args[0];
-        var kspFile = Path.Combine(args[1], ProxyBuilder.KspFileName);
+        var kspdir = args[1];
+        var layoutsFolder = args[2];
 
-        int mismatches = CompareLayouts(standInPath, kspFile, args[2]);
+        int mismatches = CompareLayouts(kspdir, layoutsFolder, args[3]);
         if (mismatches > 0)
         {
-            Console.WriteLine($"FAIL: {mismatches} sprites read differently");
+            Console.WriteLine($"FAIL: {mismatches} objects read differently");
             return 1;
         }
 
-        var result = ProxyBuilder.Build(standInPath, kspFile);
+        var watch = Stopwatch.StartNew();
+        var result = ProxyBuilder.Build(standInPath, kspdir, layoutsFolder);
+        watch.Stop();
+
         foreach (var sprite in result.Redirected)
             Console.WriteLine($"uses KSP's texture: {sprite}");
 
         foreach (var sprite in result.Missing)
             Console.WriteLine($"keeps the stand-in: {sprite}");
 
-        if (args.Length > 3)
-            File.WriteAllBytes(args[3], result.Bundle);
+        if (args.Length > 4)
+            File.WriteAllBytes(args[4], result.Bundle);
 
-        Console.WriteLine($"proxy is {result.Bundle.Length} bytes");
+        Console.WriteLine(
+            $"{result.Redirected.Count} sprites use KSP's textures, "
+                + $"{result.Missing.Count} keep the stand-in"
+        );
+        Console.WriteLine(
+            $"built a {result.Bundle.Length} byte proxy in {watch.ElapsedMilliseconds} ms"
+        );
         return 0;
     }
 
-    static int CompareLayouts(string standInPath, string kspFile, string tpk)
+    static int CompareLayouts(string kspdir, string layoutsFolder, string tpk)
     {
+        var resdir = SpriteImporter.FindResourceDir(kspdir);
+        if (resdir == null)
+            throw new DirectoryNotFoundException(
+                $"There is no KSP install in {kspdir}"
+            );
+
+        var paths = new List<string>
+        {
+            Path.Combine(resdir, "resources.assets"),
+        };
+        paths.AddRange(Directory.GetFiles(resdir, "sharedassets*.assets"));
+
         var manager = new AssetsManager();
         manager.LoadClassPackage(tpk);
-        var bundle = manager.LoadBundleFile(standInPath, true);
-        var standIn = manager.LoadAssetsFileFromBundle(bundle, 0, false);
-        var ksp = manager.LoadAssetsFile(kspFile, false);
-        var version = ksp.file.Metadata.UnityVersion;
-        manager.LoadClassDatabaseFromPackage(version);
 
-        int mismatches =
-            Compare(manager, standIn, ksp, AssetClassID.Sprite, DescribeSprite)
-            + Compare(
-                manager,
-                standIn,
-                ksp,
-                AssetClassID.Texture2D,
-                DescribeTexture
+        int mismatches = 0;
+        foreach (var path in paths)
+        {
+            var ksp = manager.LoadAssetsFile(path, false);
+            var version = ksp.file.Metadata.UnityVersion;
+            var layoutPath = Path.Combine(layoutsFolder, version);
+            if (!File.Exists(layoutPath))
+            {
+                Console.WriteLine(
+                    $"{ksp.name}: no layout template for Unity {version}, so the loader skips it"
+                );
+                continue;
+            }
+
+            var layout = manager.LoadAssetsFileFromBundle(
+                manager.LoadBundleFile(layoutPath, true),
+                0,
+                false
             );
+            manager.LoadClassDatabaseFromPackage(version);
+            mismatches +=
+                Compare(
+                    manager,
+                    layout,
+                    ksp,
+                    AssetClassID.Sprite,
+                    DescribeSprite
+                )
+                + Compare(
+                    manager,
+                    layout,
+                    ksp,
+                    AssetClassID.Texture2D,
+                    DescribeTexture
+                );
+        }
+
         manager.UnloadAll(true);
         return mismatches;
     }
 
     static int Compare(
         AssetsManager manager,
-        AssetsFileInstance standIn,
+        AssetsFileInstance layout,
         AssetsFileInstance ksp,
         AssetClassID type,
         Func<AssetTypeValueField, string> describe
@@ -75,7 +122,7 @@ static class Program
     {
         var template = new AssetTypeTemplateField();
         template.FromTypeTree(
-            standIn.file.Metadata.FindTypeTreeTypeByID((int)type)
+            layout.file.Metadata.FindTypeTreeTypeByID((int)type)
         );
 
         int count = 0;
@@ -102,7 +149,7 @@ static class Program
         }
 
         Console.WriteLine(
-            $"Unity {ksp.file.Metadata.UnityVersion}: read {count} {type} objects, {mismatches} differ"
+            $"{ksp.name} (Unity {ksp.file.Metadata.UnityVersion}): read {count} {type} objects, {mismatches} differ"
         );
         return mismatches;
     }
@@ -121,10 +168,16 @@ static class Program
     static string DescribeSprite(AssetTypeValueField sprite)
     {
         var rect = sprite["m_Rect"];
+        var border = sprite["m_Border"];
+        var pivot = sprite["m_Pivot"];
         var texture = sprite["m_RD"]["texture"];
         return $"{sprite["m_Name"].AsString} "
             + $"{rect["x"].AsFloat},{rect["y"].AsFloat},"
             + $"{rect["width"].AsFloat},{rect["height"].AsFloat} "
+            + $"border {border["x"].AsFloat},{border["y"].AsFloat},"
+            + $"{border["z"].AsFloat},{border["w"].AsFloat} "
+            + $"pivot {pivot["x"].AsFloat},{pivot["y"].AsFloat} "
+            + $"ppu {sprite["m_PixelsToUnits"].AsFloat} "
             + $"{texture["m_FileID"].AsInt}:{texture["m_PathID"].AsLong}";
     }
 }
