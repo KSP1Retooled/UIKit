@@ -57,6 +57,37 @@ into your KSP install's `GameData` folder.
 >
 > On Linux or MacOS you should be able to accomplish the same thing using `ln`.
 
+## The Unity package
+The Unity package that mods use is `unity/Packages/io.github.ksp1retooled.uikit`.
+It's embedded in the Unity 2019.4.18f1 project in `unity`, so you can open
+that project to work on it. Keep its `version` in `package.json` the same as
+`Version` in `Directory.Build.props`.
+
+## The `ksp_ui` bundle
+The stand-in sprites are in the package's `Sprites` folder. After you change
+them, rebuild `src/GameData/ksp_ui` and commit it. In the editor, use
+**UIKit > Development > Build ksp_ui Bundle**, or run:
+```sh
+Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Development.BuildKspUiBundle.Build
+```
+
+Mod bundles refer to these sprites by the bundle name and the GUIDs in their
+`.meta` files. Changing either breaks every mod that uses them.
+
+A new stand-in sprite must have the same name and size as the KSP sprite it
+replaces, and its `.meta` file should have the same border.
+
+To check the loader against a KSP install without starting the game, run
+`tools/ProxyCheck`:
+```sh
+dotnet run --project tools/ProxyCheck -- src/GameData/ksp_ui <KSP>/KSP_x64_Data <classdata.tpk>
+```
+
+It needs AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship because
+of its licence. It reads every sprite in KSP's data with the layout that the
+loader uses, compares the results with the class database, and then lists the
+sprites that the proxy matched.
+
 ## Formatting
 We use `csharpier` to format C# code. You can first install it by running
 ```sh
