@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+env:
+  KSP_ROOT: D:\\KSP
+  RETOOLED_ROOT: D:\\Retooled
+  GH_TOKEN: ${{ github.token }}
+  RELEASE_STAGING: D:\\release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Download KSP Libs
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" repos/KSPModdingLibs/KSPLibs/contents/KSP-1.12.5.zip > D:\\ksp.zip
+          unzip -q D:\\ksp.zip -d ${{ env.KSP_ROOT }}
+        shell: bash
+
+      - name: Download Retooled Libs
+        run: |
+          # All retooled releases are prereleases, so `gh release download` without a tag won't find them.
+          tag=$(gh release list --repo KSP1Retooled/retooled --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          echo "Using retooled $tag"
+          gh release download "$tag" --repo KSP1Retooled/retooled --pattern retooled-refs.zip -O D:\\retooled-refs.zip
+          unzip -q D:\\retooled-refs.zip -d ${{ env.RETOOLED_ROOT }}
+        shell: bash
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0'
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - run: dotnet restore
+      - run: dotnet build -c Release
+        env:
+          KSPBT_StockGameRoot: ${{ env.KSP_ROOT }}
+          KSPBT_RetooledGameRoot: ${{ env.RETOOLED_ROOT }}
+
+      - name: Copy Files to Staging
+        shell: bash
+        run: |
+          shopt -s nocaseglob # so globs are case-insensitive
+          shopt -s globstar
+          shopt -s nullglob
+          mkdir -p ${{ env.RELEASE_STAGING  }}
+          cp -r -v GameData README* LICENSE* ${{ env.RELEASE_STAGING }}
+          cp -r -v LICENSE* UIKit.ckan ${{ env.RELEASE_STAGING }}/GameData/UIKit
+          cd ${{ env.RELEASE_STAGING }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          path: ${{ env.RELEASE_STAGING }}
+          name: UIKit
+          if-no-files-found: error
+          include-hidden-files: 'true'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          path: GameData/UIKit/UIKit.version
+          name: UIKit.version

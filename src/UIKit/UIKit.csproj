@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>UI toolkit for KSP mods</Description>
+
+    <KSPBT_ModRoot>$(GameDataOutDir)</KSPBT_ModRoot>
+    <KSPBT_ModPluginFolder>Plugins</KSPBT_ModPluginFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KSP1Retooled.BuildTools" Version="2.0.4" />
+
+    <PackageReference Include="JsonPoke" Version="1.2.0" />
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+
+    <KSPVersionFile Include=".">
+      <Destination>$(GameDataOutDir)/UIKit.version</Destination>
+      <URL>https://github.com/Phantomical/UIKit/releases/latest/download/UIKit.version</URL>
+      <Download>https://github.com/Phantomical/UIKit/releases/latest</Download>
+      <KSP_Version>1.12</KSP_Version>
+      <KSP_Version_Min>1.8</KSP_Version_Min>
+      <KSP_Version_Max>1.12</KSP_Version_Max>
+    </KSPVersionFile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Publicize Include="Assembly-CSharp" />
+  </ItemGroup>
+
+  <!--
+    It's really easy for old binaries to stick around in GameData and bin
+    directories. This step makes sure that doesn't happen.
+  -->
+  <Target Name="GameDataPostClean" AfterTargets="Clean">
+    <RemoveDir Directories="$(GameDataOutDir)" />
+    <!--
+      KSP gets borked if there are invalid junctions in GameData. We fix this
+      by recreating the directory after we delete it.
+    -->
+    <MakeDir Directories="$(GameDataOutDir)" />
+  </Target>
+
+  <Target Name="CopyGameDataFiles" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <GameDataFiles Include="$(ProjectRootDir)\src\GameData\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GameDataFiles)" DestinationFolder="$(GameDataOutDir)\%(RecursiveDir)" />
+  </Target>
+</Project>
