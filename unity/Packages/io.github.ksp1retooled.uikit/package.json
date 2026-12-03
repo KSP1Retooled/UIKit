@@ -1,0 +1,12 @@
+{
+  "name": "io.github.ksp1retooled.uikit",
+  "version": "0.1.0",
+  "displayName": "UIKit",
+  "description": "Build KSP mod UIs in the Unity editor with stand-ins for KSP's UI sprites. At runtime, the UIKit mod makes them show KSP's own art.",
+  "unity": "2019.4",
+  "license": "MIT",
+  "dependencies": {
+    "com.unity.modules.assetbundle": "1.0.0",
+    "com.unity.ugui": "1.0.0"
+  }
+}

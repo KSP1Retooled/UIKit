@@ -1,0 +1,8 @@
+{
+    "name": "UIKit.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}
