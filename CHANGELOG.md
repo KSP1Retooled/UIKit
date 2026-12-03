@@ -11,3 +11,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shipping them. UIKit points it at the game's own textures when KSP starts.
 - The `io.github.ksp1retooled.uikit` Unity package, with the stand-in sprites
   and a **UIKit > Build Asset Bundles...** command for mods.
+- **UIKit > Import KSP Textures...**, which shows KSP's own art on the
+  stand-in sprites in the editor.

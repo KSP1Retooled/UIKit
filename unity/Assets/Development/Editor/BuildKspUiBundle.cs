@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using UIKit.Editor;
 using UnityEditor;
@@ -16,6 +17,13 @@ namespace UIKit.Development
         [MenuItem("UIKit/Development/Build ksp_ui Bundle")]
         public static void Build()
         {
+            // The bundle ships in GameData, so it must never contain KSP's art.
+            if (KspTextures.Imported)
+                throw new InvalidOperationException(
+                    "The stand-in sprites are using KSP's textures. "
+                        + "Use UIKit > Remove KSP Textures before you build ksp_ui."
+                );
+
             var projectRoot = Path.GetDirectoryName(Application.dataPath);
             var outDir = Path.Combine(projectRoot, "Temp", "UIKitBundles");
             var gameData = Path.Combine(projectRoot, "..", "src", "GameData");

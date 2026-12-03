@@ -65,7 +65,9 @@ that project to work on it. Keep its `version` in `package.json` the same as
 
 ## The `ksp_ui` bundle
 The stand-in sprites are in the package's `Sprites` folder. After you change
-them, rebuild `src/GameData/ksp_ui` and commit it. In the editor, use
+them, rebuild `src/GameData/ksp_ui` and commit it. If you have imported KSP's
+textures, use **UIKit > Remove KSP Textures** first, so that the bundle doesn't
+contain KSP's art. The build stops if you forget. In the editor, use
 **UIKit > Development > Build ksp_ui Bundle**, or run:
 ```sh
 Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Development.BuildKspUiBundle.Build
@@ -84,9 +86,10 @@ dotnet run --project tools/ProxyCheck -- src/GameData/ksp_ui <KSP>/KSP_x64_Data 
 ```
 
 It needs AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship because
-of its licence. It reads every sprite in KSP's data with the layout that the
-loader uses, compares the results with the class database, and then lists the
-sprites that the proxy matched.
+of its licence. It reads every sprite and texture in KSP's data with the
+layouts that the loader and the editor's texture import use, compares the
+results with the class database, and then lists the sprites that the proxy
+matched.
 
 ## Formatting
 We use `csharpier` to format C# code. You can first install it by running

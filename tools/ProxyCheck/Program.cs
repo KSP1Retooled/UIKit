@@ -9,9 +9,10 @@ namespace UIKit.Tools;
 // ProxyCheck <ksp_ui> <KSP data folder> <classdata.tpk> [out bundle]
 //
 // The loader reads KSP's sprites with the Sprite type tree from the stand-in
-// bundle (Unity 2019.4). This reads every Sprite in the KSP file both that way
-// and with AssetsTools.NET's class database for the file's own Unity version,
-// and fails if any name, rect or texture differs. It then builds the proxy and
+// bundle (Unity 2019.4), and the editor's KSP texture import reads textures
+// with the editor's Texture2D type tree. This reads every Sprite and Texture2D
+// in the KSP file both that way and with AssetsTools.NET's class database for
+// the file's own Unity version, and fails if any of them differ. It then builds the proxy and
 // prints what it matched. classdata.tpk is only needed here, never in game.
 static class Program
 {
@@ -51,17 +52,38 @@ static class Program
         var version = ksp.file.Metadata.UnityVersion;
         manager.LoadClassDatabaseFromPackage(version);
 
+        int mismatches =
+            Compare(manager, standIn, ksp, AssetClassID.Sprite, DescribeSprite)
+            + Compare(
+                manager,
+                standIn,
+                ksp,
+                AssetClassID.Texture2D,
+                DescribeTexture
+            );
+        manager.UnloadAll(true);
+        return mismatches;
+    }
+
+    static int Compare(
+        AssetsManager manager,
+        AssetsFileInstance standIn,
+        AssetsFileInstance ksp,
+        AssetClassID type,
+        Func<AssetTypeValueField, string> describe
+    )
+    {
         var template = new AssetTypeTemplateField();
         template.FromTypeTree(
-            standIn.file.Metadata.FindTypeTreeTypeByID((int)AssetClassID.Sprite)
+            standIn.file.Metadata.FindTypeTreeTypeByID((int)type)
         );
 
         int count = 0;
         int mismatches = 0;
-        foreach (var info in ksp.file.GetAssetsOfType(AssetClassID.Sprite))
+        foreach (var info in ksp.file.GetAssetsOfType(type))
         {
-            var expected = Describe(manager.GetBaseField(ksp, info));
-            var actual = Describe(
+            var expected = describe(manager.GetBaseField(ksp, info));
+            var actual = describe(
                 template.MakeValue(
                     ksp.file.Reader,
                     info.GetAbsoluteByteOffset(ksp.file),
@@ -75,18 +97,28 @@ static class Program
             mismatches++;
             if (mismatches <= 5)
                 Console.WriteLine(
-                    $"sprite {info.PathId}: {actual} != {expected}"
+                    $"{type} {info.PathId}: {actual} != {expected}"
                 );
         }
 
         Console.WriteLine(
-            $"Unity {version}: read {count} sprites, {mismatches} differ"
+            $"Unity {ksp.file.Metadata.UnityVersion}: read {count} {type} objects, {mismatches} differ"
         );
-        manager.UnloadAll(true);
         return mismatches;
     }
 
-    static string Describe(AssetTypeValueField sprite)
+    static string DescribeTexture(AssetTypeValueField texture)
+    {
+        var stream = texture["m_StreamData"];
+        return $"{texture["m_Name"].AsString} "
+            + $"{texture["m_Width"].AsInt}x{texture["m_Height"].AsInt} "
+            + $"format {texture["m_TextureFormat"].AsInt} "
+            + $"mips {texture["m_MipCount"].AsInt} "
+            + $"data {texture["image data"].AsByteArray.Length} "
+            + $"{stream["path"].AsString}:{stream["offset"].AsULong}+{stream["size"].AsUInt}";
+    }
+
+    static string DescribeSprite(AssetTypeValueField sprite)
     {
         var rect = sprite["m_Rect"];
         var texture = sprite["m_RD"]["texture"];
