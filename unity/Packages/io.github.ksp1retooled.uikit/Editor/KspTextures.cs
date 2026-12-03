@@ -63,12 +63,6 @@ namespace UIKit.Editor
             );
         }
 
-        [MenuItem("UIKit/Remove KSP Textures")]
-        static void RemoveFromMenu() => Remove();
-
-        [MenuItem("UIKit/Remove KSP Textures", true)]
-        static bool CanRemove() => Imported;
-
         /// <summary>
         /// Imports KSP's textures from a KSP install, and replaces any that were imported
         /// before. Returns the number of stand-in sprites that now use KSP's texture.

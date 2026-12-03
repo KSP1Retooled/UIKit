@@ -21,7 +21,7 @@ namespace UIKit.Development
             if (KspTextures.Imported)
                 throw new InvalidOperationException(
                     "The stand-in sprites are using KSP's textures. "
-                        + "Use UIKit > Remove KSP Textures before you build ksp_ui."
+                        + "Use UIKit > Development > Remove KSP Textures before you build ksp_ui."
                 );
 
             var projectRoot = Path.GetDirectoryName(Application.dataPath);

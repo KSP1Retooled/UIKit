@@ -66,8 +66,9 @@ that project to work on it. Keep its `version` in `package.json` the same as
 ## The `ksp_ui` bundle
 The stand-in sprites are in the package's `Sprites` folder. After you change
 them, rebuild `src/GameData/ksp_ui` and commit it. If you have imported KSP's
-textures, use **UIKit > Remove KSP Textures** first, so that the bundle doesn't
-contain KSP's art. The build stops if you forget. In the editor, use
+textures, use **UIKit > Development > Remove KSP Textures** first, so that
+the bundle doesn't contain KSP's art. The build stops if you forget. In the
+editor, use
 **UIKit > Development > Build ksp_ui Bundle**, or run:
 ```sh
 Unity -batchmode -quit -nographics -projectPath unity -executeMethod UIKit.Development.BuildKspUiBundle.Build
