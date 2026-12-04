@@ -16,12 +16,6 @@ internal sealed class ProxyResult
     public byte[] Bundle;
 
     /// <summary>
-    /// Stand-in sprites that now use KSP's texture, with the KSP file and path
-    /// ID of that texture.
-    /// </summary>
-    public List<string> Redirected = [];
-
-    /// <summary>
     /// Stand-in sprites that keep the stand-in art, because KSP has no texture
     /// for them.
     /// </summary>
@@ -48,20 +42,13 @@ internal static class ProxyBuilder
     /// <param name="kspdir">
     /// The KSP install, its data folder, or <c>Application.dataPath</c>.
     /// </param>
-    /// <param name="layoutsFolder">
-    /// The folder with the layout templates, or null for UIKit's own.
-    /// </param>
-    public static ProxyResult Build(
-        string standInPath,
-        string kspdir,
-        string layoutsFolder = null
-    )
+    public static ProxyResult Build(string standInPath, string kspdir)
     {
-        var kspTextures = FindKspTextures(kspdir, layoutsFolder);
+        var kspSprites = FindKspSprites(kspdir);
         var manager = new AssetsManager();
         try
         {
-            return BuildProxy(manager, standInPath, kspTextures);
+            return BuildProxy(manager, standInPath, kspSprites);
         }
         finally
         {
@@ -70,30 +57,17 @@ internal static class ProxyBuilder
     }
 
     /// <summary>
-    /// KSP's texture for each stand-in sprite that KSP has, by the stand-in's
+    /// KSP's sprite for each stand-in sprite that KSP has, by the stand-in's
     /// name and size.
     /// </summary>
-    static Dictionary<SpriteKey, List<KspTexture>> FindKspTextures(
-        string kspdir,
-        string layoutsFolder
-    )
+    static Dictionary<SpriteKey, List<SpriteInfo>> FindKspSprites(string kspdir)
     {
-        var matches = SpriteImporter.LoadSprites(
-            kspdir,
-            sprite => new KspTexture(
-                sprite.StandIn.Query,
-                sprite.Id.TextureBundle,
-                sprite.Id.TexturePathId,
-                sprite.Width,
-                sprite.Height
-            ),
-            layoutsFolder
-        );
+        var matches = SpriteImporter.LoadSprites(kspdir, sprite => sprite);
 
-        var result = new Dictionary<SpriteKey, List<KspTexture>>();
+        var result = new Dictionary<SpriteKey, List<SpriteInfo>>();
         foreach (var match in matches)
         {
-            var key = match.Query.Key;
+            var key = match.StandIn.Query.Key;
             if (!result.TryGetValue(key, out var list))
             {
                 list = [];
@@ -109,7 +83,7 @@ internal static class ProxyBuilder
     static ProxyResult BuildProxy(
         AssetsManager manager,
         string standInPath,
-        Dictionary<SpriteKey, List<KspTexture>> kspTextures
+        Dictionary<SpriteKey, List<SpriteInfo>> kspSprites
     )
     {
         var bundle = manager.LoadBundleFile(standInPath, true);
@@ -127,10 +101,11 @@ internal static class ProxyBuilder
             if (redirect.ContainsKey(texture) || rejected.Contains(texture))
                 continue;
 
-            var match = FindMatch(kspTextures, sprite);
-            if (match == null)
+            var found = FindMatch(kspSprites, sprite);
+            if (found == null)
                 continue;
 
+            var match = found.Value;
             if (
                 match.Width != sprite.TextureWidth
                 || match.Height != sprite.TextureHeight
@@ -141,23 +116,16 @@ internal static class ProxyBuilder
             }
 
             redirect[texture] = new PPtr(
-                externals.FileId(match.File),
-                match.PathId
+                externals.FileId(match.Id.TextureBundle),
+                match.Id.TexturePathId
             );
         }
 
         var result = new ProxyResult();
         foreach (var sprite in sprites)
         {
-            if (!redirect.TryGetValue(sprite.TexturePathId, out var target))
-            {
-                result.Missing.Add(sprite.Key.ToString());
-                continue;
-            }
-
-            result.Redirected.Add(
-                $"{sprite.Key}: {externals.Name(target.FileId)} texture {target.PathId}"
-            );
+            if (!redirect.ContainsKey(sprite.TexturePathId))
+                result.Missing.Add(sprite.Query.Key.ToString());
         }
 
         // The stand-in textures are plain magenta, so the ones that KSP has no
@@ -215,21 +183,28 @@ internal static class ProxyBuilder
     }
 
     /// <summary>
-    /// KSP's texture for a stand-in sprite, or null if KSP has none. KSP's
-    /// sprite has to have the same name, size, border, pivot and pixels per
-    /// unit.
+    /// KSP's sprite for a sprite in the stand-in bundle, or null if KSP has
+    /// none. The entry in <see cref="SpriteList"/> has to have the same
+    /// texture name, sprite name, size, border, pivot and pixels per unit.
     /// </summary>
-    static KspTexture FindMatch(
-        Dictionary<SpriteKey, List<KspTexture>> kspTextures,
-        StandInSprite sprite
+    static SpriteInfo? FindMatch(
+        Dictionary<SpriteKey, List<SpriteInfo>> kspSprites,
+        BundleSprite sprite
     )
     {
-        if (!kspTextures.TryGetValue(sprite.Key, out var candidates))
+        if (!kspSprites.TryGetValue(sprite.Query.Key, out var candidates))
             return null;
 
-        return candidates.FirstOrDefault(candidate =>
-            candidate.Query.Settings.Matches(sprite.Settings)
-        );
+        foreach (var candidate in candidates)
+        {
+            if (candidate.StandIn.TextureName != sprite.TextureName)
+                continue;
+
+            if (candidate.StandIn.Query.Matches(sprite.Query))
+                return candidate;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -257,7 +232,7 @@ internal static class ProxyBuilder
     static bool IsResourceFile(AssetBundleDirectoryInfo dir) =>
         dir.Name.EndsWith(".resS", StringComparison.OrdinalIgnoreCase);
 
-    static List<StandInSprite> ReadStandInSprites(
+    static List<BundleSprite> ReadStandInSprites(
         AssetsManager manager,
         AssetsFileInstance standIn
     )
@@ -268,25 +243,19 @@ internal static class ProxyBuilder
         )
             textures[info.PathId] = manager.GetBaseField(standIn, info);
 
-        var sprites = new List<StandInSprite>();
+        var sprites = new List<BundleSprite>();
         foreach (var info in standIn.file.GetAssetsOfType(AssetClassID.Sprite))
         {
             var sprite = manager.GetBaseField(standIn, info);
-            var rect = sprite["m_Rect"];
             var texturePathId = sprite["m_RD"]["texture"]["m_PathID"].AsLong;
             if (!textures.TryGetValue(texturePathId, out var texture))
                 continue;
 
             sprites.Add(
-                new StandInSprite
+                new BundleSprite
                 {
-                    Key = new SpriteKey(
-                        null,
-                        sprite["m_Name"].AsString,
-                        (int)rect["width"].AsFloat,
-                        (int)rect["height"].AsFloat
-                    ),
-                    Settings = SpriteSettings.Read(sprite),
+                    Query = SpriteQuery.Read(null, sprite),
+                    TextureName = texture["m_Name"].AsString,
                     TexturePathId = texturePathId,
                     TextureWidth = texture["m_Width"].AsInt,
                     TextureHeight = texture["m_Height"].AsInt,
@@ -357,8 +326,6 @@ internal static class ProxyBuilder
             );
             return externals.Count;
         }
-
-        public string Name(int fileId) => externals[fileId - 1].PathName;
     }
 
     readonly struct PPtr(int fileId, long pathId)
@@ -367,28 +334,13 @@ internal static class ProxyBuilder
         public readonly long PathId = pathId;
     }
 
-    sealed class KspTexture(
-        SpriteQuery query,
-        string file,
-        long pathId,
-        int width,
-        int height
-    )
+    /// <summary>A sprite in the stand-in bundle, and its texture.</summary>
+    struct BundleSprite
     {
-        /// <summary>The stand-in sprite that KSP's sprite matched.</summary>
-        public readonly SpriteQuery Query = query;
+        public SpriteQuery Query;
 
-        /// <summary>The KSP data file that has the texture.</summary>
-        public readonly string File = file;
-        public readonly long PathId = pathId;
-        public readonly int Width = width;
-        public readonly int Height = height;
-    }
-
-    struct StandInSprite
-    {
-        public SpriteKey Key;
-        public SpriteSettings Settings;
+        /// <summary>The stand-in texture's name, which is its file name.</summary>
+        public string TextureName;
         public long TexturePathId;
         public int TextureWidth;
         public int TextureHeight;

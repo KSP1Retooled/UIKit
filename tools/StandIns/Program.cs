@@ -314,6 +314,8 @@ static class Program
             {
                 Guid = existing.Guid,
                 FileId = ids[sprite.Name],
+                TextureName = Path.GetFileNameWithoutExtension(pngPath),
+                KspTextureName = texture.Name,
                 Sprite = sprite,
             })
             .ToList();
@@ -588,6 +590,7 @@ static class Program
             var s = standIn.Sprite;
             source.Append(
                 $"            new StandInSprite({Literal(standIn.Guid)}, {standIn.FileId}, "
+                    + $"{Literal(standIn.TextureName)}, {Literal(standIn.KspTextureName)}, "
                     + $"{Literal(s.File)}, {Literal(s.Name)}, "
                     + $"{(int)s.Width}, {(int)s.Height}, "
                     + $"{Float(s.Left)}, {Float(s.Bottom)}, {Float(s.Right)}, {Float(s.Top)}, "
@@ -755,6 +758,12 @@ static class Program
     {
         public string Guid;
         public long FileId;
+
+        /// <summary>The stand-in PNG's file name without the extension.</summary>
+        public string TextureName;
+
+        /// <summary>The name of KSP's texture.</summary>
+        public string KspTextureName;
         public KspSprite Sprite;
     }
 

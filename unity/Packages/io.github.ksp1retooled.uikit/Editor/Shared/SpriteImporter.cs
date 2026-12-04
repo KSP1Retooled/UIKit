@@ -82,47 +82,30 @@ namespace UIKit
 
     internal static class SpriteImporter
     {
+        public const string ImportFolder = "Library/UIKit/ImportedTextures";
+
         /// <summary>
-        /// Finds the KSP sprite for each stand-in sprite in <see cref="SpriteList"/>,
-        /// and calls <paramref name="func"/> with it. Stand-ins that KSP has no
-        /// sprite for are left out, and so are results that are null.
+        /// Find and load all the sprites, so that they can be processed.
+        /// This is shared between the mod and the editor package.
         /// </summary>
-        /// <remarks>
-        /// The bundle in each stand-in's key is only a hint. Every player data
-        /// file is searched, because older KSP versions keep some sprites in
-        /// other files. The sprites on one sprite sheet share a texture, so
-        /// several calls can get the same texture.
-        /// </remarks>
-        /// <param name="kspdir">The KSP install, or its data folder.</param>
-        /// <param name="func">Turns each match into a result.</param>
-        /// <param name="layoutsFolder">
-        /// The folder with the layout templates. By default it is the package's
-        /// <c>Layouts</c> folder in the editor, and <c>GameData/UIKit/Layouts</c>
-        /// in the game.
-        /// </param>
         public static T[] LoadSprites<T>(
             string kspdir,
-            Func<SpriteInfo, T> func,
-            string layoutsFolder = null
+            Func<SpriteInfo, T> func
         )
         {
-            if (layoutsFolder == null)
-                layoutsFolder = DefaultLayoutsFolder();
-
             var manager = new AssetsManager();
             using (new AssetManagerGuard(manager))
-                return LoadSpritesImpl(manager, kspdir, func, layoutsFolder);
+                return LoadSpritesImpl(manager, kspdir, func);
         }
 
         static T[] LoadSpritesImpl<T>(
             AssetsManager manager,
             string kspdir,
-            Func<SpriteInfo, T> func,
-            string layoutsFolder
+            Func<SpriteInfo, T> func
         )
         {
             var resdir = GetResourceDir(kspdir);
-            var files = LoadDataFiles(manager, resdir, layoutsFolder);
+            var files = LoadDataFiles(manager, resdir);
             var candidates = FindCandidates(files);
 
             var results = new List<T>();
@@ -132,7 +115,11 @@ namespace UIKit
                 if (!candidates.TryGetValue(query.Key, out var list))
                     continue;
 
-                var match = query.Settings.Choose(list, query.Key.Bundle);
+                var match = query.Settings.Choose(
+                    list,
+                    query.Key.Bundle,
+                    standIn.KspTextureName
+                );
                 if (match == null)
                     continue;
 
@@ -186,17 +173,21 @@ namespace UIKit
                     );
                     if (
                         textureBundle == null
-                        || !files.ContainsKey(textureBundle)
+                        || !files.TryGetValue(
+                            textureBundle,
+                            out var textureFile
+                        )
                     )
                         continue;
 
-                    var rect = sprite["m_Rect"];
-                    var key = new SpriteKey(
-                        file.Name,
-                        sprite["m_Name"].AsString,
-                        (int)rect["width"].AsFloat,
-                        (int)rect["height"].AsFloat
+                    var texturePathId = texture["m_PathID"].AsLong;
+                    var textureInfo = textureFile.Assets.file.GetAssetInfo(
+                        texturePathId
                     );
+                    if (textureInfo == null)
+                        continue;
+
+                    var key = SpriteKey.Read(file.Name, sprite);
                     if (!candidates.TryGetValue(key, out var list))
                     {
                         list = new List<SpriteId>();
@@ -208,7 +199,8 @@ namespace UIKit
                             file.Name,
                             info.PathId,
                             textureBundle,
-                            texture["m_PathID"].AsLong,
+                            texturePathId,
+                            ReadName(textureFile.Assets, textureInfo),
                             SpriteSettings.Read(sprite)
                         )
                     );
@@ -225,10 +217,10 @@ namespace UIKit
         /// </summary>
         static Dictionary<string, DataFile> LoadDataFiles(
             AssetsManager manager,
-            string resdir,
-            string layoutsFolder
+            string resdir
         )
         {
+            var layoutsFolder = LayoutsFolder();
             var paths = new List<string>
             {
                 Path.Combine(resdir, "resources.assets"),
@@ -378,7 +370,8 @@ namespace UIKit
             return null;
         }
 
-        static string DefaultLayoutsFolder()
+        /// <summary>The folder with the layout templates.</summary>
+        public static string LayoutsFolder()
         {
             var assembly = typeof(SpriteImporter).Assembly;
 
@@ -386,6 +379,9 @@ namespace UIKit
             string location = PackageInfo
                 .FindForAssembly(assembly)
                 .resolvedPath;
+#elif PROXY_CHECK
+            // tools/ProxyCheck copies the templates next to its exe.
+            string location = Path.GetDirectoryName(assembly.Location);
 #else
             // The DLL is in GameData/UIKit/Plugins, and the templates are in
             // GameData/UIKit/Layouts.

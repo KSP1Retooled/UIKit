@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <Description>Checks the imports bundle proxy builder against a KSP install without starting the game</Description>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Makes SpriteImporter look for the layout templates next to the exe. -->
+    <DefineConstants>$(DefineConstants);PROXY_CHECK</DefineConstants>
   </PropertyGroup>
 
   <!-- The KSP install from UIKit.props.user, for UnityEngine.CoreModule. -->
@@ -21,7 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\UIKit\Loader\ProxyBuilder.cs" Link="ProxyBuilder.cs" />
+    <Compile Include="..\..\src\UIKit\Proxy\ProxyBuilder.cs" Link="ProxyBuilder.cs" />
     <Compile Include="..\..\unity\Packages\io.github.ksp1retooled.uikit\Editor\Shared\*.cs" LinkBase="Shared" />
+    <None Include="..\..\unity\Packages\io.github.ksp1retooled.uikit\Layouts\*" Exclude="..\..\unity\Packages\io.github.ksp1retooled.uikit\Layouts\*.meta" Link="Layouts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -8,23 +8,23 @@ using UIKit.Loader;
 
 namespace UIKit.Tools;
 
-// ProxyCheck <imports bundle> <KSP install> <Layouts folder> <classdata.tpk> [out bundle]
+// ProxyCheck <imports bundle> <KSP install> <classdata.tpk> [out bundle]
 //
 // KSP's data has no type trees, so the loader reads it with the layout templates
-// in the Layouts folder. This reads every Sprite and Texture2D in KSP's data
-// files both with those templates and with AssetsTools.NET's class database for
-// each file's own Unity version, and fails if any of them differ. It then builds
-// the proxy and prints what it matched. classdata.tpk is only needed here, never
-// in game.
+// in the package's Layouts folder. The build copies them next to this exe. This
+// reads every Sprite and Texture2D in KSP's data files both with those templates
+// and with AssetsTools.NET's class database for each file's own Unity version,
+// and fails if any of them differ. It then builds the proxy and lists the
+// stand-in sprites that KSP has no texture for. classdata.tpk is only needed
+// here, never in game.
 static class Program
 {
     static int Main(string[] args)
     {
         var standInPath = args[0];
         var kspdir = args[1];
-        var layoutsFolder = args[2];
 
-        int mismatches = CompareLayouts(kspdir, layoutsFolder, args[3]);
+        int mismatches = CompareLayouts(kspdir, args[2]);
         if (mismatches > 0)
         {
             Console.WriteLine($"FAIL: {mismatches} objects read differently");
@@ -32,30 +32,24 @@ static class Program
         }
 
         var watch = Stopwatch.StartNew();
-        var result = ProxyBuilder.Build(standInPath, kspdir, layoutsFolder);
+        var result = ProxyBuilder.Build(standInPath, kspdir);
         watch.Stop();
-
-        foreach (var sprite in result.Redirected)
-            Console.WriteLine($"uses KSP's texture: {sprite}");
 
         foreach (var sprite in result.Missing)
             Console.WriteLine($"keeps the stand-in: {sprite}");
 
-        if (args.Length > 4)
-            File.WriteAllBytes(args[4], result.Bundle);
+        if (args.Length > 3)
+            File.WriteAllBytes(args[3], result.Bundle);
 
-        Console.WriteLine(
-            $"{result.Redirected.Count} sprites use KSP's textures, "
-                + $"{result.Missing.Count} keep the stand-in"
-        );
         Console.WriteLine(
             $"built a {result.Bundle.Length} byte proxy in {watch.ElapsedMilliseconds} ms"
         );
         return 0;
     }
 
-    static int CompareLayouts(string kspdir, string layoutsFolder, string tpk)
+    static int CompareLayouts(string kspdir, string tpk)
     {
+        var layoutsFolder = SpriteImporter.LayoutsFolder();
         var resdir = SpriteImporter.FindResourceDir(kspdir);
         if (resdir == null)
             throw new DirectoryNotFoundException(

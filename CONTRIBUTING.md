@@ -103,21 +103,23 @@ dotnet run --project tools/StandIns -- <KSP 1.12.5>/KSP_x64_Data <classdata.tpk>
 This writes a PNG and `.meta` file for the texture of each sprite in the list.
 Stand-ins that already exist keep their GUIDs and sprite IDs. It also writes
 `Editor/Shared/SpriteList.cs`, which lists every stand-in sprite with the KSP
-file, name, size and settings of the KSP sprite it stands in for. The files in
+file, name, size and settings of the KSP sprite it stands in for. Each entry
+also has the names of the stand-in's texture and KSP's texture, because KSP
+has a few sprites that only differ in their texture. The files in
 `Editor/Shared` have to build with Unity 2019.4's C# 7.3, because the editor
 compiles them. After that, rebuild the imports bundle.
 
 To check the loader against a KSP install without starting the game, run
 `tools/ProxyCheck`:
 ```sh
-dotnet run --project tools/ProxyCheck -- src/GameData/uikit-imports.unity3d <KSP> unity/Packages/io.github.ksp1retooled.uikit/Layouts <classdata.tpk>
+dotnet run --project tools/ProxyCheck -- src/GameData/uikit-imports.unity3d <KSP> <classdata.tpk>
 ```
 
 Both tools need AssetsTools.NET's `classdata.tpk`, which UIKit doesn't ship
 because of its licence. ProxyCheck reads every sprite and texture in KSP's data
 files with the layout templates that the loader uses, and compares the results
-with the class database. Then it builds the proxy and lists the KSP texture
-that each stand-in sprite now uses. ProxyCheck also needs
+with the class database. Then it builds the proxy and lists the stand-in
+sprites that KSP has no texture for. ProxyCheck also needs
 `UnityEngine.CoreModule.dll` from the KSP install in your `UIKit.props.user`.
 
 ## Layout templates

@@ -13,6 +13,19 @@ namespace UIKit
         public readonly long FileId;
 
         /// <summary>
+        /// The name of the stand-in's texture, which is its file name without
+        /// the extension. It can differ from <see cref="KspTextureName"/>.
+        /// </summary>
+        public readonly string TextureName;
+
+        /// <summary>
+        /// The name of the KSP sprite's texture. KSP has a few sprites with the
+        /// same name, size and settings on different textures, and this tells
+        /// them apart.
+        /// </summary>
+        public readonly string KspTextureName;
+
+        /// <summary>
         /// Finds the KSP sprite. The key's bundle is the KSP file that has the
         /// sprite, and the sprite's texture can be in another file. The
         /// stand-in sprite has the same name, size and settings as the KSP
@@ -20,10 +33,18 @@ namespace UIKit
         /// </summary>
         public readonly SpriteQuery Query;
 
-        public StandInSprite(string guid, long fileId, SpriteQuery query)
+        public StandInSprite(
+            string guid,
+            long fileId,
+            string textureName,
+            string kspTextureName,
+            SpriteQuery query
+        )
         {
             Guid = guid;
             FileId = fileId;
+            TextureName = textureName;
+            KspTextureName = kspTextureName;
             Query = query;
         }
 
@@ -34,6 +55,8 @@ namespace UIKit
         public StandInSprite(
             string guid,
             long fileId,
+            string textureName,
+            string kspTextureName,
             string bundle,
             string name,
             int width,
@@ -49,6 +72,8 @@ namespace UIKit
             : this(
                 guid,
                 fileId,
+                textureName,
+                kspTextureName,
                 new SpriteQuery(
                     new SpriteKey(bundle, name, width, height),
                     new SpriteSettings(

@@ -19,6 +19,20 @@ namespace UIKit
             Height = height;
         }
 
+        /// <summary>Reads the key of a Sprite object.</summary>
+        /// <param name="bundle">The file that has the sprite.</param>
+        /// <param name="sprite">The sprite.</param>
+        public static SpriteKey Read(string bundle, AssetTypeValueField sprite)
+        {
+            var rect = sprite["m_Rect"];
+            return new SpriteKey(
+                bundle,
+                sprite["m_Name"].AsString,
+                (int)rect["width"].AsFloat,
+                (int)rect["height"].AsFloat
+            );
+        }
+
         public bool Equals(SpriteKey other) =>
             Name == other.Name
             && Width == other.Width
@@ -94,12 +108,14 @@ namespace UIKit
         /// </summary>
         /// <remarks>
         /// A sprite with matching settings wins over one without. After that, a
-        /// sprite in <paramref name="preferredBundle"/> wins, and then the lowest
+        /// sprite on a texture called <paramref name="textureName"/> wins, then
+        /// a sprite in <paramref name="preferredBundle"/>, and then the lowest
         /// bundle name and path ID, so the choice is the same every time.
         /// </remarks>
         public SpriteId? Choose(
             IEnumerable<SpriteId> sprites,
-            string preferredBundle
+            string preferredBundle,
+            string textureName
         )
         {
             SpriteId? best = null;
@@ -110,7 +126,12 @@ namespace UIKit
 
                 if (
                     best == null
-                    || IsBetter(candidate, best.Value, preferredBundle)
+                    || IsBetter(
+                        candidate,
+                        best.Value,
+                        preferredBundle,
+                        textureName
+                    )
                 )
                     best = candidate;
             }
@@ -122,7 +143,12 @@ namespace UIKit
             {
                 if (
                     best == null
-                    || IsBetter(candidate, best.Value, preferredBundle)
+                    || IsBetter(
+                        candidate,
+                        best.Value,
+                        preferredBundle,
+                        textureName
+                    )
                 )
                     best = candidate;
             }
@@ -130,12 +156,22 @@ namespace UIKit
             return best;
         }
 
-        static bool IsBetter(SpriteId a, SpriteId b, string preferredBundle)
+        static bool IsBetter(
+            SpriteId a,
+            SpriteId b,
+            string preferredBundle,
+            string textureName
+        )
         {
-            bool aPreferred = a.Bundle == preferredBundle;
-            bool bPreferred = b.Bundle == preferredBundle;
-            if (aPreferred != bPreferred)
-                return aPreferred;
+            bool aTexture = a.TextureName == textureName;
+            bool bTexture = b.TextureName == textureName;
+            if (aTexture != bTexture)
+                return aTexture;
+
+            bool aBundle = a.Bundle == preferredBundle;
+            bool bBundle = b.Bundle == preferredBundle;
+            if (aBundle != bBundle)
+                return aBundle;
 
             int byBundle = string.CompareOrdinal(a.Bundle, b.Bundle);
             if (byBundle != 0)
@@ -155,6 +191,7 @@ namespace UIKit
         /// <summary>The KSP file that has the sprite's texture.</summary>
         public readonly string TextureBundle;
         public readonly long TexturePathId;
+        public readonly string TextureName;
         public readonly SpriteSettings Settings;
 
         public SpriteId(
@@ -162,6 +199,7 @@ namespace UIKit
             long pathId,
             string textureBundle,
             long texturePathId,
+            string textureName,
             SpriteSettings settings
         )
         {
@@ -169,6 +207,7 @@ namespace UIKit
             PathId = pathId;
             TextureBundle = textureBundle;
             TexturePathId = texturePathId;
+            TextureName = textureName;
             Settings = settings;
         }
     }
@@ -183,5 +222,24 @@ namespace UIKit
             Key = key;
             Settings = settings;
         }
+
+        /// <summary>Reads the key and settings of a Sprite object.</summary>
+        /// <param name="bundle">The file that has the sprite.</param>
+        /// <param name="sprite">The sprite.</param>
+        public static SpriteQuery Read(
+            string bundle,
+            AssetTypeValueField sprite
+        ) =>
+            new SpriteQuery(
+                SpriteKey.Read(bundle, sprite),
+                SpriteSettings.Read(sprite)
+            );
+
+        /// <summary>
+        /// Whether two sprites have the same name, size and settings. The
+        /// bundles don't need to match.
+        /// </summary>
+        public bool Matches(SpriteQuery other) =>
+            Key.Equals(other.Key) && Settings.Matches(other.Settings);
     }
 }
