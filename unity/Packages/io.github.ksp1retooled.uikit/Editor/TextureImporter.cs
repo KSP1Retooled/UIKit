@@ -47,13 +47,9 @@ namespace UIKit.Editor
                 return;
             }
 
+            int expected = StandInTextures().Count;
             int imported = Import(folder);
-            EditorUtility.DisplayDialog(
-                MenuTitle,
-                $"{imported} of {StandInTextures().Count} stand-in textures now use KSP's art. "
-                    + "The console lists any that don't.",
-                "OK"
-            );
+            Debug.Log($"Imported {imported}/{expected} textures from KSP");
         }
 
         /// <summary>

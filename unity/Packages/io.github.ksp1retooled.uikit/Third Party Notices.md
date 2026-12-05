@@ -30,3 +30,27 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## TextMesh Pro
+
+The `TextMeshPro` folder is TextMesh Pro 1.2.2, from the
+`com.unity.textmeshpro` package. KSP has the same version. UIKit made these
+changes:
+
+- The assemblies are named `UIKit.TextMeshPro` and `UIKit.TextMeshPro.Editor`.
+- The editor scripts look for their resources in this folder.
+- `TMP_UpdateManager` no longer subscribes to
+  `RenderPipeline.beginFrameRendering`, which Unity 2019 removed.
+- The tests, documentation and Examples & Extras package were left out. The
+  menu item and the importer button for Examples & Extras were removed.
+
+TextMesh Pro is under the Unity Companion License, in
+`TextMeshPro/LICENSE.md`:
+
+```
+TextMesh Pro copyright © 2014-2018 Unity Technologies ApS
+
+Licensed under the Unity Companion License for Unity-dependent projects--see [Unity Companion License](http://www.unity3d.com/legal/licenses/Unity_Companion_License).
+
+Unless expressly provided otherwise, the Software under this license is made available strictly on an “AS IS” BASIS WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. Please review the license for details on these and other terms and conditions.
+```

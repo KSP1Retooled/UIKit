@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    UIKit's Unity package compiles TextMesh Pro 1.2.2 into an assembly called
+    UIKit.TextMeshPro, so mod bundles look for TextMesh Pro's classes there.
+    KSP has the same version of TextMesh Pro in Assembly-CSharp. This assembly
+    forwards each of those types to KSP's copy, so the bundles get KSP's.
+  -->
+  <PropertyGroup>
+    <Description>Points mod bundles at KSP's own TextMesh Pro</Description>
+    <AssemblyName>UIKit.TextMeshPro</AssemblyName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!--
+      The Retooled build of a mod gets another assembly name, which bundles
+      wouldn't find.
+    -->
+    <KSPBT_TargetGame>Stock</KSPBT_TargetGame>
+
+    <KSPBT_ModRoot>$(GameDataOutDir)</KSPBT_ModRoot>
+    <KSPBT_ModPluginFolder>Plugins</KSPBT_ModPluginFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KSP1Retooled.BuildTools" Version="2.0.4" />
+  </ItemGroup>
+</Project>

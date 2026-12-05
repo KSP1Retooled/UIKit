@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "dependencies": {
+    ".NETFramework,Version=v4.8": {
+      "KSP1Retooled.BuildTools": {
+        "type": "Direct",
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "FfDzy7Vz79KIewf78HH8CmskSHPbGK6mhV7yfbYXdDBQIA33uzWRc9fQuMqhoZnO2cmBWpI0Jib4G1/hQe9t/A==",
+        "dependencies": {
+          "JsonPoke": "1.2.0"
+        }
+      },
+      "JsonPoke": {
+        "type": "Transitive",
+        "resolved": "1.2.0",
+        "contentHash": "AW7iyzudTA4VzW3pYjTzy+MucrF+wUWKQulqx/EnqvlqLwVseNk2nqlWpTRySItQCgBv0w7o/dqTN4wj0tWJhA=="
+      }
+    }
+  }
+}

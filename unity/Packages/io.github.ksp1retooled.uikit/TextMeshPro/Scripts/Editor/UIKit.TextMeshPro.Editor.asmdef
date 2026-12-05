@@ -1,0 +1,11 @@
+{
+    "name": "UIKit.TextMeshPro.Editor",
+    "references": [
+        "UIKit.TextMeshPro"
+    ],
+    "optionalUnityReferences": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}
