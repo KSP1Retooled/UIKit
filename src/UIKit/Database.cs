@@ -1,8 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
-using System.Threading.Tasks;
+using System.Linq;
 using KSP.Localization;
 using UIKit.Loader;
 using UnityEngine;
@@ -47,6 +46,11 @@ public sealed class UIKitDatabase : MonoBehaviour
         OnBundlesReloaded?.Invoke();
     }
 
+    void Awake()
+    {
+        ProxyBundle.StartBuild();
+    }
+
     void Start()
     {
         var loaders = LoadingScreen.Instance.loaders;
@@ -58,102 +62,47 @@ public sealed class UIKitDatabase : MonoBehaviour
     }
 }
 
-[DatabaseLoaderAttrib(["uikit"])]
-public sealed class DatabaseLoaderTexture_UIKIT : DatabaseLoader<AssetBundle>
-{
-    internal struct Entry
-    {
-        public string path;
-        public AssetBundleCreateRequest request;
-    }
-
-    internal static Task<ProxyResult> task;
-    internal static AssetBundle proxy;
-    internal static List<Entry> entries = [];
-
-    public DatabaseLoaderTexture_UIKIT()
-    {
-        if (task != null)
-            return;
-
-        task = ProxyBundle.BuildAsync();
-    }
-
-    public override IEnumerator Load(UrlDir.UrlFile urlfile, FileInfo file)
-    {
-        if (proxy == null)
-            yield return LoadProxy();
-
-        var request = AssetBundle.LoadFromFileAsync(urlfile.fullPath);
-        entries.Add(new() { path = urlfile._path, request = request });
-    }
-
-    IEnumerator LoadProxy()
-    {
-        if (!task.IsCompleted)
-            yield return new WaitUntil(() => task.IsCompleted);
-
-        if (task.IsFaulted)
-        {
-            Debug.LogError("[UIKit] Failed to build the proxy asset bundle.");
-            Debug.LogException(task.Exception.InnerException);
-            yield return LoadStandIn();
-            yield break;
-        }
-
-        var result = task.Result;
-        var proxyreq = AssetBundle.LoadFromMemoryAsync(result.Bundle);
-
-        foreach (var missing in result.Missing)
-            Debug.Log(
-                $"[UIKit] Texture {missing} is not available in this KSP version"
-            );
-
-        yield return proxyreq;
-
-        proxy = proxyreq.assetBundle;
-        if (proxy != null)
-            yield break;
-
-        Debug.LogError(
-            "[UIKit] Failed to load KSP asset bundle. UIs will use placeholder assets."
-        );
-        yield return LoadStandIn();
-    }
-
-    IEnumerator LoadStandIn()
-    {
-        var request = AssetBundle.LoadFromFileAsync(ProxyBundle.StandInPath);
-        yield return request;
-
-        proxy = request.assetBundle;
-        if (proxy == null)
-            Debug.LogError(
-                $"[UIKit] Failed to load the stand-in bundle at {ProxyBundle.StandInPath}"
-            );
-    }
-
-    internal static void Cleanup()
-    {
-        task = null;
-        entries.Clear();
-    }
-}
-
+/// <summary>
+/// Loads the imports bundle, then every <c>.uikit</c> bundle in GameData. It
+/// runs after KSP's GameDatabase, which lists the files in GameData.
+/// </summary>
+/// <remarks>
+/// KSP only creates database loaders for audio, textures and models, so UIKit
+/// can't load its bundles with one.
+/// </remarks>
 internal sealed class UIKitLoadingSystem : LoadingSystem
 {
-    int progress = 0;
-    bool done = false;
+    const string Extension = "uikit";
+
+    int total;
+    int progress;
+    bool done;
 
     IEnumerator Load()
     {
         try
         {
-            foreach (var entry in DatabaseLoaderTexture_UIKIT.entries)
-            {
-                var path = entry.path;
-                var request = entry.request;
+            yield return ProxyBundle.WaitForBuild();
+            ProxyBundle.Load();
 
+            var files = GameDatabase
+                .Instance.root.AllFiles.Where(file =>
+                    string.Equals(
+                        file.fileExtension,
+                        Extension,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                .ToList();
+            total = files.Count;
+
+            var requests = files
+                .Select(file => AssetBundle.LoadFromFileAsync(file.fullPath))
+                .ToList();
+            for (int i = 0; i < files.Count; i++)
+            {
+                var path = files[i].fullPath;
+                var request = requests[i];
                 if (!request.isDone)
                     yield return request;
 
@@ -175,7 +124,6 @@ internal sealed class UIKitLoadingSystem : LoadingSystem
         finally
         {
             done = true;
-            DatabaseLoaderTexture_UIKIT.Cleanup();
         }
     }
 
@@ -188,8 +136,13 @@ internal sealed class UIKitLoadingSystem : LoadingSystem
 
     public override float LoadWeight() => 0.1f;
 
-    public override float ProgressFraction() =>
-        (float)progress / DatabaseLoaderTexture_UIKIT.entries.Count;
+    public override float ProgressFraction()
+    {
+        if (total == 0)
+            return 0;
+
+        return (float)progress / total;
+    }
 
     public override string ProgressTitle() =>
         Localizer.Format("#LOC_UIKit_LoadingScreenTitle");

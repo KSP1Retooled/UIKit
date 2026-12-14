@@ -44,6 +44,11 @@ changes:
 - The tests, documentation and Examples & Extras package were left out. The
   menu item and the importer button for Examples & Extras were removed.
 
+`Imports/sharedassets0.assets/NotoSans-Regular SDF.asset` is a copy of
+TextMesh Pro's `LiberationSans SDF` font asset, from TMP Essential Resources,
+with its objects renamed. Liberation Sans is under the
+[SIL Open Font License 1.1](https://openfontlicense.org).
+
 TextMesh Pro is under the Unity Companion License, in
 `TextMeshPro/LICENSE.md`:
 

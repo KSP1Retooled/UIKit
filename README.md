@@ -1,5 +1,10 @@
 # UIKit
-UIKit is a UI toolkit library for Kerbal Space Program mods.
+UIKit is a UI toolkit library for Kerbal Space Program mods. It allows you to
+create uGUI UIs that directly reuse KSP's existing assets without needing to
+distribute said assets as part of your mod.
+
+It also (in the future will) provide a component library you can use to build
+your own UI libraries.
 
 ## Using KSP's UI sprites
 Your mod's asset bundles can use KSP's own UI sprites without shipping them:

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\UIKit\Proxy\ProxyBuilder.cs" Link="ProxyBuilder.cs" />
+    <Compile Include="..\..\src\UIKit\Proxy\ProxyFonts.cs" Link="ProxyFonts.cs" />
     <Compile Include="..\..\unity\Packages\io.github.ksp1retooled.uikit\Editor\Shared\*.cs" LinkBase="Shared" />
     <None Include="..\..\unity\Packages\io.github.ksp1retooled.uikit\Layouts\*" Exclude="..\..\unity\Packages\io.github.ksp1retooled.uikit\Layouts\*.meta" Link="Layouts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

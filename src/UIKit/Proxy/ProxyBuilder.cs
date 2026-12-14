@@ -16,8 +16,8 @@ internal sealed class ProxyResult
     public byte[] Bundle;
 
     /// <summary>
-    /// Stand-in sprites that keep the stand-in art, because KSP has no texture
-    /// for them.
+    /// Stand-in sprites and fonts that keep the stand-in art, because KSP has
+    /// no texture or font for them.
     /// </summary>
     public List<string> Missing = [];
 }
@@ -35,7 +35,7 @@ internal sealed class ProxyResult
 /// <see cref="SpriteImporter"/> finds KSP's textures, so the same stand-in
 /// bundle works with every KSP version that has a layout template.
 /// </remarks>
-internal static class ProxyBuilder
+internal static partial class ProxyBuilder
 {
     /// <summary>Builds the proxy bundle.</summary>
     /// <param name="standInPath">The editor-built imports bundle.</param>
@@ -45,10 +45,11 @@ internal static class ProxyBuilder
     public static ProxyResult Build(string standInPath, string kspdir)
     {
         var kspSprites = FindKspSprites(kspdir);
+        var resdir = SpriteImporter.FindResourceDir(kspdir);
         var manager = new AssetsManager();
         try
         {
-            return BuildProxy(manager, standInPath, kspSprites);
+            return BuildProxy(manager, standInPath, resdir, kspSprites);
         }
         finally
         {
@@ -83,6 +84,7 @@ internal static class ProxyBuilder
     static ProxyResult BuildProxy(
         AssetsManager manager,
         string standInPath,
+        string resdir,
         Dictionary<SpriteKey, List<SpriteInfo>> kspSprites
     )
     {
@@ -125,8 +127,17 @@ internal static class ProxyBuilder
         foreach (var sprite in sprites)
         {
             if (!redirect.ContainsKey(sprite.TexturePathId))
-                result.Missing.Add(sprite.Query.Key.ToString());
+                result.Missing.Add($"sprite {sprite.Query.Key}");
         }
+
+        var fonts = RedirectFonts(
+            manager,
+            standIn,
+            resdir,
+            externals,
+            redirect,
+            result
+        );
 
         // The stand-in textures are plain magenta, so the ones that KSP has no
         // texture for can all share one 1x1 magenta texture. The sprites look
@@ -136,7 +147,10 @@ internal static class ProxyBuilder
             var info in standIn.file.GetAssetsOfType(AssetClassID.Texture2D)
         )
         {
-            if (redirect.ContainsKey(info.PathId))
+            if (
+                redirect.ContainsKey(info.PathId)
+                || fonts.KeptAtlases.Contains(info.PathId)
+            )
                 continue;
 
             if (magenta == 0)
@@ -156,6 +170,12 @@ internal static class ProxyBuilder
                 continue;
             }
 
+            if (fonts.Replaced.TryGetValue(info.PathId, out var replacement))
+            {
+                info.SetNewData(replacement);
+                continue;
+            }
+
             var field = manager.GetBaseField(standIn, info);
             if (info.PathId == magenta)
             {
@@ -168,11 +188,15 @@ internal static class ProxyBuilder
                 info.SetNewData(field);
         }
 
-        // The .resS entry only holds the stand-in textures' pixels.
+        // The .resS entry only holds the stand-in textures' pixels. The atlases
+        // of the stand-in fonts that KSP has no font for still need theirs.
         var dirs = bundle.file.BlockAndDirInfo.DirectoryInfos;
         dirs[0].SetNewData(standIn.file);
-        foreach (var dir in dirs.Where(IsResourceFile))
-            dir.SetRemoved();
+        if (fonts.KeptAtlases.Count == 0)
+        {
+            foreach (var dir in dirs.Where(IsResourceFile))
+                dir.SetRemoved();
+        }
 
         using var stream = new MemoryStream();
         using (var writer = new AssetsFileWriter(stream))
