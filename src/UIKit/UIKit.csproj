@@ -11,10 +11,6 @@
     <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
 
     <PackageReference Include="JsonPoke" Version="1.2.0" />
-    <PackageReference Include="Krafs.Publicizer" Version="2.3.0">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
 
     <KSPVersionFile Include=".">
       <Destination>$(GameDataOutDir)/UIKit.version</Destination>
@@ -33,6 +29,7 @@
   <!-- Code that the mod shares with the Unity package's editor tools. -->
   <ItemGroup>
     <Compile Include="$(ProjectRootDir)unity\Packages\io.github.ksp1retooled.uikit\Editor\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="$(ProjectRootDir)unity\Packages\io.github.ksp1retooled.uikit\UI\**\*.cs"         LinkBase="UI" />
   </ItemGroup>
 
   <!--
