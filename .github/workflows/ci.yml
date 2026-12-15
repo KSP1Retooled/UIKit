@@ -20,7 +20,9 @@ jobs:
       - name: Download KSP Libs
         run: |
           gh api -H "Accept: application/vnd.github.raw" repos/KSPModdingLibs/KSPLibs/contents/KSP-1.12.5.zip > D:\\ksp.zip
-          unzip -q D:\\ksp.zip -d ${{ env.KSP_ROOT }}
+          # Git Bash on the runner has no unzip, and its own tar cannot read zips. Windows' tar can.
+          mkdir -p ${{ env.KSP_ROOT }}
+          "$SYSTEMROOT/System32/tar.exe" -xf D:\\ksp.zip -C ${{ env.KSP_ROOT }}
         shell: bash
 
       - name: Download Retooled Libs
@@ -29,7 +31,8 @@ jobs:
           tag=$(gh release list --repo KSP1Retooled/retooled --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
           echo "Using retooled $tag"
           gh release download "$tag" --repo KSP1Retooled/retooled --pattern retooled-refs.zip -O D:\\retooled-refs.zip
-          unzip -q D:\\retooled-refs.zip -d ${{ env.RETOOLED_ROOT }}
+          mkdir -p ${{ env.RETOOLED_ROOT }}
+          "$SYSTEMROOT/System32/tar.exe" -xf D:\\retooled-refs.zip -C ${{ env.RETOOLED_ROOT }}
         shell: bash
 
       - uses: actions/setup-dotnet@v4
