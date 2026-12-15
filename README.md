@@ -6,11 +6,9 @@ distribute said assets as part of your mod.
 It also (in the future will) provide a component library you can use to build
 your own UI libraries.
 
-## Using KSP's UI sprites
-Your mod's asset bundles can use KSP's own UI sprites without shipping them:
-
-1. Add the UIKit package to your Unity 2019.4.18f1 project. In
-   `Packages/manifest.json`, add the KSP1Retooled registry and the package:
+## Getting Started
+1. Add the UIKit package to your Unity project. In `Packages/manifest.json`,
+   add the KSP1Retooled registry and the package:
    ```json
    {
      "scopedRegistries": [
@@ -25,22 +23,15 @@ Your mod's asset bundles can use KSP's own UI sprites without shipping them:
      }
    }
    ```
-2. Build your UI with the sprites in `Packages/UIKit/Imports`. They are
-   magenta stand-ins for KSP's UI sprites.
-3. To see KSP's art in the editor, use **UIKit > Import Textures** and
-   pick your KSP install. UIKit saves the textures in your project's `Library`
-   folder, so they don't get committed or shipped.
-4. Build your bundles with **UIKit > Build Asset Bundles...**. Your bundles
-   then depend on UIKit's imports bundle, `uikit-imports.unity3d`, and the
-   command leaves that bundle out of the output.
-5. Ship your bundles, and add the UIKit mod as a dependency.
+   You can also do this through the package manager window.
+2. Run **UIKit > Import Textures**.
+3. Look in Packages/io.github.ksp1retooled.uikit/Imports to see all available KSP
+   textures.
 
-When KSP starts, UIKit loads its own imports bundle. In that bundle, every
-sprite uses KSP's texture, so your UI shows KSP's art. If UIKit can't find a
-sprite in KSP, it uses its stand-in art for that sprite instead.
-
-UIKit loads the imports bundle from a `Startup.Instantly` addon. If your code loads
-bundles before that, call `UIKit.Loader.ProxyBundle.Load()` first.
+Once you have this you can create your own assets, prefabs, uGUI UIs, etc. Any
+asset bundles you build that use KSP's assets will refer to UIKit's
+`uikit-imports.unity3d` bundle. You then just add a dependency on UIKit and
+off you go.
 
 ## Using your own scripts in prefabs
 For each script on a prefab, your bundle stores the name of the script's
@@ -54,6 +45,36 @@ when it loads the bundle. So:
    KSP's own code, so KSP won't find your scripts.
 3. The DLL that your mod ships needs the same namespaces and class names, and
    the same serialized fields.
+
+Note that we haven't quite figured out a good way to make your classes use KSP's
+code and types in the editor yet. In the meantime, you can split your component
+definitions up using partial classes.
+
+Declare the data parts of the class in your unity project
+```cs
+partial class MyUiComponent : MonoBehaviour
+{
+   public string TheThing;
+}
+```
+
+then declare the actual code part in your project
+```cs
+partial class MyUiComponent
+{
+   void Awake()
+   {
+      Debug.Log(Localizer.Format(TheThing));
+   }
+}
+```
+
+and finally configure your project to include both files.
+
+Unity only cares about the serializable fields on the class (and its base class)
+so as long as it sees that you should be able to assemble components in the
+editor, though you won't be able to test the behaviour of them without booting
+up KSP.
 
 ## Using TextMesh Pro
 UIKit includes TextMesh Pro 1.2.2, which is the version that KSP uses. Your
