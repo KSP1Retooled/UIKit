@@ -152,3 +152,6 @@ crashlytics-build.properties
 /tools/ProxyCheck/out/
 *.lock.json
 *.cmdlineargs.json
+
+**/obj/
+**/bin/
