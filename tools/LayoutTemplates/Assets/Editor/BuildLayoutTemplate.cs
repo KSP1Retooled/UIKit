@@ -16,6 +16,7 @@ public static class BuildLayoutTemplate
 {
     const string BundleName = "uikit_layouts";
 
+    [MenuItem("UIKit/Development/Build Template Bundle")]
     public static void Build()
     {
         var projectRoot = Path.GetDirectoryName(Application.dataPath);
